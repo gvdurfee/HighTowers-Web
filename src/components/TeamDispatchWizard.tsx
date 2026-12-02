@@ -537,7 +537,7 @@ export function TeamDispatchWizard({
                             {longDay && !team.relief && (
                               <button
                                 type="button"
-                                className="ml-2 font-medium text-cap-ultramarine hover:underline"
+                                className="ml-2 text-base italic font-medium text-cap-ultramarine hover:underline"
                                 onClick={() => setAdjustIndex(index)}
                               >
                                 Swap or add aircraft
