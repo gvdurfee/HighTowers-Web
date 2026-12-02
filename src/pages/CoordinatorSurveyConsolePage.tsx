@@ -76,13 +76,13 @@ import {
   type ReviewMarks,
   type TeamDispatchSectionId,
 } from '@/services/teamDispatchReview'
-import { attachPackedSorties, planDispatchSorties } from '@/services/teamDispatchSorties'
+import { attachPackedSorties, dispatchFromSavedTeams, dispatchSortieFilenames, planDispatchSorties, type DispatchSortiePlan, type DispatchSortieTeam } from '@/services/teamDispatchSorties'
 import { spanWidthsFromRows, teamPlanSpanWidths } from '@/services/teamPlanCorridor'
 import { CoordinatorOffsetPlans } from '@/components/CoordinatorOffsetPlans'
 import { crewOffsetAirports } from '@/services/coordinatorOffsetExport'
 import { type SortieSide } from '@/services/offsetRouteFpl'
 import { plannerRouteName } from '@survey-planning/g1000Names.js'
-import { buildTeamSortieFile, draftTeamPlan, ferryCrossingNote, legacySortieNote, packedDownloadLabel, packedSortieFilename, progressSummaryLines, teamProgressCatalog, teamSortieOffsetRoute, type PackedTeamSortie, type TeamPlanAirport, type TeamRoutePoint } from '@/services/teamPlanRecord'
+import { buildReliefReturnFile, buildTeamSortieFile, draftTeamPlan, ferryCrossingNote, legacySortieNote, packedDownloadLabel, packedSortieFilename, progressSummaryLines, teamProgressCatalog, teamSortieOffsetRoute, type PackedTeamSortie, type TeamPlanAirport, type TeamRoutePoint } from '@/services/teamPlanRecord'
 import { progressClearNotice, reconcileSortieProgress, sortieProgressId } from '@/services/teamPlanProgress'
 import { resolvePublishedLegWidths, routeCurveSide, segmentCurveSide } from '@survey-planning/offsetRoutePlan.js'
 import { useHintsSeen } from '@/hooks/useHintsSeen'
@@ -813,6 +813,8 @@ export function CoordinatorSurveyConsolePage() {
   const [crewSides, setCrewSides] = useState<Record<string, SortieSide | null>>({})
   const [segmentEdits, setSegmentEdits] = useState<Record<string, { from: string; to: string }> | null>(null)
   const [assignmentLocked, setAssignmentLocked] = useState(false)
+  const [lockedDispatch, setLockedDispatch] = useState<DispatchSortiePlan | null>(null)
+  const [crewSpeeds, setCrewSpeeds] = useState<Record<string, number>>({})
   const [appliedInsert, setAppliedInsert] = useState<PlanningInsert | null>(null)
   const [refuelEdits, setRefuelEdits] = useState<Record<string, AirportResult | null> | null>(null)
   const [useSuggestedSegments, setUseSuggestedSegments] = useState(false)
@@ -888,6 +890,28 @@ export function CoordinatorSurveyConsolePage() {
             elevation: team.refuelStop.elevation,
           }
         }
+        if (team.departure?.identifier.toUpperCase() === code) {
+          return {
+            id: team.departure.identifier,
+            identifier: team.departure.identifier,
+            name: team.departure.name,
+            latitude: team.departure.latitude,
+            longitude: team.departure.longitude,
+            elevation: team.departure.elevation,
+          }
+        }
+      }
+      for (const team of lockedDispatch?.teams ?? []) {
+        for (const airport of [team.home, team.refuel]) {
+          if (!airport || airport.identifier.toUpperCase() !== code) continue
+          return {
+            id: airport.identifier,
+            identifier: airport.identifier,
+            name: airport.name || airport.identifier,
+            latitude: airport.latitude,
+            longitude: airport.longitude,
+          }
+        }
       }
       return null
     }
@@ -950,7 +974,7 @@ export function CoordinatorSurveyConsolePage() {
       },
       resolveAirportByIdent,
     }
-  }, [planBundle, routeMeta, refuelAirport, team1Airport, team2Airport, team3Airport, refuelEdits, savedTeamPlan, appliedInsert, firstOffsetNm, stepNm, spanTrackRows, widthTexts])
+  }, [planBundle, routeMeta, refuelAirport, team1Airport, team2Airport, team3Airport, refuelEdits, savedTeamPlan, appliedInsert, firstOffsetNm, stepNm, spanTrackRows, widthTexts, lockedDispatch])
 
   const savedProgressLines = useMemo(() => {
     if (!savedTeamPlan || !sortieExportCtx?.points.length || !sortieExportCtx.legWidths) return []
@@ -1040,7 +1064,18 @@ export function CoordinatorSurveyConsolePage() {
   const exportDispatchSortie = (crewIdent: string, sortie: PackedTeamSortie) => {
     if (!sortieExportCtx || sortie.returnHomeOnly || sortie.offsetsNm.length === 0) return
     const homes = [team1Airport, team2Airport, team3Airport].filter((airport): airport is AirportResult => Boolean(airport))
-    const home = homes.find((airport) => airport.identifier.toUpperCase() === crewIdent.toUpperCase())
+    const resolvedHome = sortieExportCtx.resolveAirportByIdent(crewIdent)
+    const home =
+      homes.find((airport) => airport.identifier.toUpperCase() === crewIdent.toUpperCase()) ??
+      (resolvedHome
+        ? {
+            identifier: resolvedHome.identifier,
+            name: resolvedHome.name,
+            latitude: resolvedHome.latitude,
+            longitude: resolvedHome.longitude,
+            elevation: resolvedHome.elevation,
+          }
+        : null)
     const dep = sortieExportCtx.resolveAirportByIdent(sortie.departureIdent)
     const dest = sortieExportCtx.resolveAirportByIdent(sortie.landingIdent) ?? dep
     if (!home || !dep || !dest || !sortieExportCtx.legWidths) return
@@ -1064,7 +1099,9 @@ export function CoordinatorSurveyConsolePage() {
         sorties: [],
         packedSorties:
           dispatchPlan && !('error' in dispatchPlan)
-            ? (dispatchPlan.teams.find((team) => team.ident.toUpperCase() === crewIdent.toUpperCase())?.sorties ?? [sortie])
+            ? (dispatchPlan.teams.find((item) => item.sorties.includes(sortie))?.sorties ??
+              dispatchPlan.teams.find((item) => item.ident.toUpperCase() === crewIdent.toUpperCase() && !item.relief)?.sorties ??
+              [sortie])
             : [sortie],
       },
       routeLabel: sortieExportCtx.routeLabel,
@@ -1074,7 +1111,10 @@ export function CoordinatorSurveyConsolePage() {
       firstOffsetNm: sortieExportCtx.policy?.firstOffsetNm,
       stepNm: sortieExportCtx.policy?.stepNm,
       homeIdent: home.identifier,
-      homes: homes.map((airport) => airport.identifier),
+      homes: [
+        ...homes.map((airport) => airport.identifier),
+        ...(dispatchPlan && !('error' in dispatchPlan) ? dispatchPlan.teams.map((item) => item.ident) : []),
+      ],
     })
     if ('xml' in file) {
       downloadSortieFpl(file.xml, file.filename)
@@ -1099,6 +1139,45 @@ export function CoordinatorSurveyConsolePage() {
         progressLines: savedProgressLines,
       })
     }
+  }
+
+  const exportReliefReturn = (team: DispatchSortieTeam, sortie: PackedTeamSortie) => {
+    if (!sortieExportCtx || !team.home || !team.refuel) return
+    const file = buildReliefReturnFile({
+      routeLabel: sortieExportCtx.routeLabel,
+      home: {
+        identifier: team.home.identifier,
+        name: team.home.name || team.home.identifier,
+        latitude: team.home.latitude,
+        longitude: team.home.longitude,
+      },
+      refuel: {
+        identifier: team.refuel.identifier,
+        name: team.refuel.name || team.refuel.identifier,
+        latitude: team.refuel.latitude,
+        longitude: team.refuel.longitude,
+      },
+      sortieNumber: sortie.number,
+    })
+    const names =
+      dispatchPlan && !('error' in dispatchPlan)
+        ? dispatchSortieFilenames(sortieExportCtx.routeLabel, dispatchPlan.teams)
+        : []
+    let cursor = 0
+    let filename = file.filename
+    if (dispatchPlan && !('error' in dispatchPlan)) {
+      for (const item of dispatchPlan.teams) {
+        for (const row of item.sorties) {
+          const survey = !row.returnHomeOnly && row.offsetsNm.length > 0
+          if (!survey && !item.relief) continue
+          if (item === team && row.number === sortie.number && row.returnHomeOnly) {
+            filename = names[cursor] ?? file.filename
+          }
+          cursor += 1
+        }
+      }
+    }
+    downloadSortieFpl(file.xml, filename)
   }
 
   const isAnchorPlan = Boolean(planBundle && isCoordinatorSurveyAnchor(planBundle.plan))
@@ -1127,6 +1206,9 @@ export function CoordinatorSurveyConsolePage() {
     setRefuelErr(null)
     setSegmentEdits(null)
     setRefuelEdits(null)
+    setLockedDispatch(null)
+    setCrewSpeeds({})
+    setAssignmentLocked(false)
     setUseSuggestedSegments(false)
     setAppliedInsert(null)
     setHydratedPlanId(null)
@@ -1223,6 +1305,19 @@ export function CoordinatorSurveyConsolePage() {
       )
     }
     setAppliedInsert(savedTeamPlan.routeInsert ?? null)
+    if (savedTeamPlan.dispatchLocked) {
+      const restored = dispatchFromSavedTeams(savedTeamPlan.teams)
+      setLockedDispatch(restored)
+      setAssignmentLocked(true)
+      const speeds: Record<string, number> = {}
+      for (const team of restored.teams) {
+        if (team.speedKtas && team.speedKtas > 0) speeds[team.ident.toUpperCase()] = team.speedKtas
+      }
+      setCrewSpeeds(speeds)
+    } else {
+      setLockedDispatch(null)
+      setCrewSpeeds({})
+    }
     setTeamPlanNotice('Saved team plan loaded.')
     setHydratedPlanId(planId)
   }, [planId, savedTeamPlan])
@@ -1344,6 +1439,7 @@ export function CoordinatorSurveyConsolePage() {
     team3Airport,
     segmentEdits,
     refuelEdits,
+    lockedDispatch,
   ])
 
   useEffect(() => {
@@ -1541,6 +1637,7 @@ export function CoordinatorSurveyConsolePage() {
   }
 
   const runPlanner = () => {
+    setLockedDispatch(null)
     setResultsStale(false)
     if (planId) {
       setReviewMarks((prev) => {
@@ -1810,6 +1907,7 @@ export function CoordinatorSurveyConsolePage() {
   }, [geographicPlan, routePointIdents])
 
   const dispatchPlan = useMemo(() => {
+    if (lockedDispatch) return lockedDispatch
     if (!planBundle || !routeMeta || spanTrackRows.length === 0) return null
     const team1Home =
       team1Airport ??
@@ -1860,6 +1958,7 @@ export function CoordinatorSurveyConsolePage() {
           [team3Airport?.identifier, crewSides.team3],
         ].filter((entry): entry is [string, SortieSide | null] => Boolean(entry[0]))
       ),
+      speeds: crewSpeeds,
       assignment:
         assignmentLocked && segmentEdits
           ? (['team1', 'team2', 'team3'] as const).slice(0, teamCount).flatMap((id) => {
@@ -1895,6 +1994,8 @@ export function CoordinatorSurveyConsolePage() {
     assignmentLocked,
     segmentEdits,
     refuelEdits,
+    lockedDispatch,
+    crewSpeeds,
   ])
 
   const rememberSides = useCallback((sides: Record<string, SortieSide | null>) => {
@@ -2180,6 +2281,60 @@ export function CoordinatorSurveyConsolePage() {
       plan.progress = existing.progress
       plan.progressNotice = existing.progressNotice ?? null
     }
+    if (lockedDispatch) {
+      plan.teams = plan.teams.map((team) => {
+        const packed = lockedDispatch.teams.find((item) => item.teamId === team.id)
+        if (!packed) return team
+        return {
+          ...team,
+          segmentFrom: packed.fromPt || team.segmentFrom,
+          segmentTo: packed.toPt || team.segmentTo,
+          packedSorties: packed.sorties,
+          ...(packed.speedKtas && packed.speedKtas > 0 ? { speedKtas: packed.speedKtas } : {}),
+          sorties: packed.sorties.map((sortie) => ({
+            number: sortie.number,
+            side: sortie.side,
+            order: 'forward' as const,
+          })),
+        }
+      })
+      const relief = lockedDispatch.teams.find((item) => item.relief && item.teamId === 'team4')
+      if (relief?.home && !plan.teams.some((team) => team.id === 'team4')) {
+        const home = {
+          identifier: relief.home.identifier,
+          name: relief.home.name || relief.home.identifier,
+          latitude: relief.home.latitude,
+          longitude: relief.home.longitude,
+        }
+        const refuel = relief.refuel
+          ? {
+              identifier: relief.refuel.identifier,
+              name: relief.refuel.name || relief.refuel.identifier,
+              latitude: relief.refuel.latitude,
+              longitude: relief.refuel.longitude,
+            }
+          : null
+        plan.teams.push({
+          id: 'team4',
+          label: relief.ident,
+          departure: home,
+          landing: home,
+          refuelStop: refuel,
+          segmentFrom: relief.fromPt,
+          segmentTo: relief.toPt,
+          startPoint: relief.fromPt,
+          chosenSide: relief.sorties.find((sortie) => sortie.side === 'inner' || sortie.side === 'outer')?.side ?? null,
+          sorties: relief.sorties.map((sortie) => ({
+            number: sortie.number,
+            side: sortie.side,
+            order: 'forward' as const,
+          })),
+          packedSorties: relief.sorties,
+          ...(relief.speedKtas && relief.speedKtas > 0 ? { speedKtas: relief.speedKtas } : {}),
+        })
+      }
+      plan.dispatchLocked = true
+    }
     await db.teamPlans.put(plan)
     setTeamDispatchUnsaved(planId, false)
     setDispatchUnsaved(false)
@@ -2275,7 +2430,23 @@ export function CoordinatorSurveyConsolePage() {
     setRefuelEdits(refuelEditsForDraft({ ...draft, aircraftCount: count }))
     setAppliedInsert(null)
     setUseSuggestedSegments(false)
-    setAssignmentLocked(false)
+    const speeds: Record<string, number> = {}
+    for (const id of ['team1', 'team2', 'team3'] as const) {
+      const speed = draft.teams[id].speedKtas
+      const ident = draft.teams[id].airport?.identifier
+      if (ident && speed && speed > 0) speeds[ident.toUpperCase()] = speed
+    }
+    for (const team of draft.lockedPlan?.teams ?? []) {
+      if (team.ident && team.speedKtas && team.speedKtas > 0) speeds[team.ident.toUpperCase()] = team.speedKtas
+    }
+    setCrewSpeeds(speeds)
+    if (draft.splitLocked && draft.lockedPlan) {
+      setLockedDispatch(draft.lockedPlan)
+      setAssignmentLocked(true)
+    } else {
+      setLockedDispatch(null)
+      setAssignmentLocked(false)
+    }
     setWizardOpen(false)
     if (planId) {
       clearReviewMarks(planId)
@@ -3398,9 +3569,20 @@ export function CoordinatorSurveyConsolePage() {
                     {dispatchPlan.teams.flatMap((team) =>
                       team.sorties.map((sortie) =>
                         sortie.returnHomeOnly || sortie.offsetsNm.length === 0 ? (
+                          team.relief && sortie.returnHomeOnly ? (
+                            <button
+                              key={`${team.teamId ?? team.ident}-${sortie.number}-return`}
+                              type="button"
+                              onClick={() => exportReliefReturn(team, sortie)}
+                              className="text-xs font-medium text-cap-ultramarine hover:underline text-left"
+                            >
+                              Download {team.ident} Sortie {sortie.number}, refuel and return .fpl
+                            </button>
+                          ) : (
                           <span key={`${team.ident}-${sortie.number}`} className="text-xs text-gray-500">
                             {team.ident} Sortie {sortie.number} — Ferry only, no survey file
                           </span>
+                          )
                         ) : (
                           <button
                             key={`${team.ident}-${sortie.number}`}

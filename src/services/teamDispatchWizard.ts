@@ -1,5 +1,6 @@
 import type { SpanTrackRowState } from '@/utils/coordinatorSpanTrackPlan'
 import { SORTIE_BUDGET_DEFAULT_NM } from '@/services/sortieBudget'
+import type { DispatchSortiePlan } from '@/services/teamDispatchSorties'
 
 export const THREE_AIRCRAFT_SEGMENT_NOTE =
   'Three aircraft need at least 3 route segments (4 points).'
@@ -108,10 +109,13 @@ export type WizardDraft = {
   refuel: WizardAirport | null
   refuelFuelConfirmed: boolean
   aircraftCount: 1 | 2 | 3 | null
-  teams: Record<WizardTeamId, { code: string; airport: WizardAirport | null }>
+  teams: Record<WizardTeamId, { code: string; airport: WizardAirport | null; speedKtas?: number }>
   crewSides: Record<WizardTeamId, 'inner' | 'outer' | null>
   /** The piece of the route each flying aircraft surveys. Unused aircraft stay null. */
   segments: Record<WizardTeamId, WizardSegment | null>
+  /** Set when step 8 swaps or adds an aircraft. The page keeps this plan instead of searching again. */
+  splitLocked?: boolean
+  lockedPlan?: DispatchSortiePlan | null
 }
 
 export type WizardSource = {
@@ -122,7 +126,7 @@ export type WizardSource = {
   ferryMode: 'return-home' | 'staged-refuel'
   refuel: WizardAirport | null
   aircraftCount: 1 | 2 | 3
-  teams: Record<WizardTeamId, { code: string; airport: WizardAirport | null }>
+  teams: Record<WizardTeamId, { code: string; airport: WizardAirport | null; speedKtas?: number }>
   crewSides: Partial<Record<string, 'inner' | 'outer' | null>>
   segments?: Partial<Record<WizardTeamId, WizardSegment | null>>
 }

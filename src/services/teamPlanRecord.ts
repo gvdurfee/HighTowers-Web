@@ -1,4 +1,5 @@
 import { buildCoordinatorCrewOffsetFile } from '@/services/coordinatorOffsetExport'
+import { G1000Service } from '@/services/g1000'
 import { plannerRouteName } from '@survey-planning/g1000Names.js'
 import { buildSortieOffsetFpl } from '@/services/offsetRouteFpl'
 import {
@@ -82,6 +83,8 @@ export type TeamPlanTeam = {
   packedSorties?: PackedTeamSortie[]
   /** The side the coordinator picked. Kept so a reload does not relabel the crew from one sortie. */
   chosenSide?: SortieSide | null
+  /** Hours on the Team Dispatch review line. Older records omit this and use 100 KTAS. */
+  speedKtas?: number
 }
 
 /** One record per flight plan. Replaced on the next save. */
@@ -112,6 +115,8 @@ export type SavedTeamPlan = {
   progress?: Record<string, SortieProgress>
   /** One notice when a later save clears marks for sorties whose waypoints changed. */
   progressNotice?: string | null
+  /** Step 8 swap or added aircraft. The page keeps these sorties instead of searching again. */
+  dispatchLocked?: boolean
   teams: TeamPlanTeam[]
 }
 
@@ -570,6 +575,39 @@ export function crewWaypointPrefix(homeIdent: string, homes: string[] = []): str
     assigned.set(ident, choice || 'X')
   }
   return assigned.get(homeIdent.trim().toUpperCase()) || 'X'
+}
+
+/** Airport-to-airport file for an added aircraft's refuel-and-return. Survey files stay on buildTeamSortieFile. */
+export function buildReliefReturnFile(opts: {
+  routeLabel: string
+  home: TeamPlanAirport
+  refuel: TeamPlanAirport
+  sortieNumber: number
+}): { xml: string; filename: string } {
+  const filename = packedSortieFilename(
+    opts.routeLabel,
+    opts.home.identifier,
+    opts.refuel.identifier,
+    opts.home.identifier,
+    opts.sortieNumber
+  )
+  const airport = (field: TeamPlanAirport) => ({
+    identifier: field.identifier,
+    name: field.name || field.identifier,
+    latitude: field.latitude,
+    longitude: field.longitude,
+    elevation: field.elevation,
+  })
+  const routeName = plannerRouteName(filename, null)
+  const xml = G1000Service.generateFlightPlan({
+    id: filename,
+    name: routeName,
+    routeName,
+    departureAirport: airport(opts.refuel),
+    destinationAirport: airport(opts.home),
+    waypoints: [],
+  })
+  return { xml, filename }
 }
 
 export function packedSortieFilename(

@@ -1,7 +1,7 @@
 import { orderSortieTrack, type SortieSide } from '@/services/offsetRouteFpl'
 import { crossTrackNm, type OffsetRoutePoint } from '@survey-planning/offsetRoutePlan.js'
 
-export type CrewOverlayId = 'team1' | 'team2' | 'team3'
+export type CrewOverlayId = 'team1' | 'team2' | 'team3' | 'team4'
 
 export type SerpentineAirport = {
   identifier: string

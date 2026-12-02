@@ -11,7 +11,8 @@ import {
   planThreeTeamGeographicScenario,
 } from '@survey-planning/surveySortiePlanner.js'
 import { routeCurveSide, segmentCurveSide } from '@survey-planning/offsetRoutePlan.js'
-import { planDispatchSorties } from '@/services/teamDispatchSorties'
+import { planDispatchSorties, addReliefAircraft, repriceLockedTeam, tagDispatchTeams, type DispatchSortiePlan } from '@/services/teamDispatchSorties'
+import { LongDayAdjustDialog } from '@/components/LongDayAdjustDialog'
 import { applySpacingToRows, spanTrackPlanFromRows, spanTrackFitWarnings } from '@/utils/coordinatorSpanTrackPlan'
 import {
   formatSortieEndurance,
@@ -104,6 +105,8 @@ export function TeamDispatchWizard({
   const [helpOptions, setHelpOptions] = useState<StaffingCandidate[] | null>(null)
   const [helpNote, setHelpNote] = useState<string | null>(null)
   const [budgetError, setBudgetError] = useState<string | null>(null)
+  const [adjustIndex, setAdjustIndex] = useState<number | null>(null)
+  const [adjustError, setAdjustError] = useState<string | null>(null)
   const prefilledOpen = useRef(false)
   const { isSeen, markSeen } = useHintsSeen()
 
@@ -156,7 +159,7 @@ export function TeamDispatchWizard({
   const step = WIZARD_STEPS[stepIndex]
 
   useEffect(() => {
-    if (!open || step.id !== 'review' || draft.aircraftCount == null) return
+    if (!open || step.id !== 'review' || draft.aircraftCount == null || draft.splitLocked) return
     const planned = planDraft(draft, geometry)
     if ('error' in planned) return
     const next = staffingForPlan({
@@ -175,6 +178,15 @@ export function TeamDispatchWizard({
 
   const review = useMemo(() => {
     if (!open || step.id !== 'review' || draft.aircraftCount == null) return null
+    if (draft.splitLocked && draft.lockedPlan) {
+      return {
+        error: undefined,
+        plan: draft.lockedPlan,
+        lines: draft.lockedPlan.lines,
+        totalSorties: draft.lockedPlan.totalSorties,
+        totalMiles: draft.lockedPlan.totalNm,
+      }
+    }
     return reviewPlan(draft, { waypoints, routeType, routeNumber, widthTexts })
   }, [open, step.id, draft, waypoints, routeType, routeNumber, widthTexts])
 
@@ -510,10 +522,30 @@ export function TeamDispatchWizard({
                     <p>
                       {review.totalSorties} sorties, {review.totalMiles} NM total, includes ferry.
                     </p>
+                    {adjustError && (
+                      <p className="text-cap-pimento" role="alert">
+                        {adjustError}
+                      </p>
+                    )}
                     <ul className="space-y-1">
-                      {review.lines.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
+                      {review.plan.teams.map((team, index) => {
+                        const line = review.plan.lines[index] ?? ''
+                        const longDay = line.includes('long day.')
+                        return (
+                          <li key={team.teamId ?? `${team.ident}-${index}`}>
+                            {line}
+                            {longDay && !team.relief && (
+                              <button
+                                type="button"
+                                className="ml-2 font-medium text-cap-ultramarine hover:underline"
+                                onClick={() => setAdjustIndex(index)}
+                              >
+                                Swap or add aircraft
+                              </button>
+                            )}
+                          </li>
+                        )
+                      })}
                     </ul>
                   </>
                 ) : (
@@ -561,6 +593,24 @@ export function TeamDispatchWizard({
                   {note}
                 </p>
               ))}
+              {adjustIndex != null && review?.plan && review.plan.teams[adjustIndex] && (
+                <LongDayAdjustDialog
+                  ident={review.plan.teams[adjustIndex].ident}
+                  sorties={review.plan.teams[adjustIndex].sorties}
+                  defaultSortieNumber={
+                    [...review.plan.teams[adjustIndex].sorties]
+                      .filter((sortie) => !sortie.returnHomeOnly && sortie.offsetsNm.length > 0)
+                      .sort((a, b) => b.distanceNm - a.distanceNm || a.number - b.number)[0]?.number ?? 1
+                  }
+                  knownRefuel={draft.refuel}
+                  lookupAirport={lookupAirport}
+                  onClose={() => setAdjustIndex(null)}
+                  onSwap={(airport, speedKtas) => applyCrewChange(adjustIndex, { kind: 'swap', airport, speedKtas })}
+                  onAdd={(home, refuel, speedKtas, sortieNumber) =>
+                    applyCrewChange(adjustIndex, { kind: 'add', home, refuel, speedKtas, sortieNumber })
+                  }
+                />
+              )}
             </div>
           )}
         </div>
@@ -613,6 +663,77 @@ export function TeamDispatchWizard({
       </div>
     </div>
   )
+
+  function applyCrewChange(
+    index: number,
+    change:
+      | { kind: 'swap'; airport: WizardAirport; speedKtas: number }
+      | { kind: 'add'; home: WizardAirport; refuel: WizardAirport; speedKtas: number; sortieNumber: number }
+  ) {
+    if (draft.aircraftCount == null || !review?.plan) return
+    const count = draft.aircraftCount
+    const plan = review.plan
+    const tagged = tagDispatchTeams(
+      draft.lockedPlan ?? plan,
+      teamIdsForCount(count).map((id) => ({
+        id,
+        ident: draft.teams[id].airport?.identifier ?? '',
+        speedKtas: draft.teams[id].speedKtas,
+      }))
+    )
+    const team = tagged.teams[index]
+    if (!team) return
+    const wizardId =
+      teamIdsForCount(count).find((id) => team.teamId === id) ??
+      teamIdsForCount(count).find((id) => (draft.teams[id].airport?.identifier ?? '').toUpperCase() === team.ident.toUpperCase())
+    const geometryOpts = {
+      aircraftCount: count,
+      routeType,
+      routeNumber,
+      waypoints,
+      widthTexts,
+      spans: applySpacingToRows(draft.spans, { firstOffsetNm: draft.firstOffsetNm, stepNm: draft.stepNm }),
+      firstOffsetNm: draft.firstOffsetNm,
+      stepNm: draft.stepNm,
+      sortieBudgetNm: draft.sortieBudgetNm,
+      ferryMode: draft.ferryMode,
+      refuel: draft.refuel
+        ? { identifier: draft.refuel.identifier, name: draft.refuel.name, latitude: draft.refuel.latitude, longitude: draft.refuel.longitude }
+        : null,
+    }
+    const next =
+      change.kind === 'swap'
+        ? repriceLockedTeam(tagged, {
+            ...geometryOpts,
+            ident: team.ident,
+            teamId: team.teamId,
+            airport: change.airport,
+            speedKtas: change.speedKtas,
+            side: wizardId ? draft.crewSides[wizardId] : null,
+          })
+        : addReliefAircraft(tagged, {
+            ...geometryOpts,
+            donorIdent: team.ident,
+            donorTeamId: team.teamId,
+            sortieNumber: change.sortieNumber,
+            home: change.home,
+            refuel: change.refuel,
+            speedKtas: change.speedKtas,
+          })
+    if ('error' in next) {
+      setAdjustError(next.error)
+      return
+    }
+    setAdjustError(null)
+    setAdjustIndex(null)
+    setDraft((current) => {
+      const teams = { ...current.teams }
+      if (change.kind === 'swap' && wizardId) {
+        teams[wizardId] = { code: change.airport.identifier, airport: change.airport, speedKtas: change.speedKtas }
+      }
+      return { ...current, teams, splitLocked: true, lockedPlan: next }
+    })
+  }
 
   function updateSpan(index: number, patch: Partial<WizardDraft['spans'][number]>) {
     setDraft((current) => ({
@@ -868,7 +989,7 @@ function finishDraft(
 function reviewPlan(
   draft: WizardDraft,
   geometry: { waypoints: RoutePoint[]; routeType: string; routeNumber: string; widthTexts: string[] }
-): { lines: string[]; totalSorties: number; totalMiles: number; error?: undefined } | { error: string; lines?: undefined; totalSorties?: undefined; totalMiles?: undefined } {
+): { plan: DispatchSortiePlan; lines: string[]; totalSorties: number; totalMiles: number; error?: undefined } | { error: string; plan?: undefined; lines?: undefined; totalSorties?: undefined; totalMiles?: undefined } {
   if (draft.aircraftCount == null) return { error: 'Choose how many aircraft are flying.' }
   const airports = teamIdsForCount(draft.aircraftCount)
     .map((id) => draft.teams[id].airport)
@@ -902,6 +1023,8 @@ function reviewPlan(
   })
   if ('error' in planned) return { error: planned.error }
   return {
+    error: undefined,
+    plan: planned,
     lines: planned.lines,
     totalSorties: planned.totalSorties,
     totalMiles: planned.totalNm,
