@@ -5,7 +5,7 @@ import { db } from '@/db/schema'
 import type { FlightPlanRecord, WaypointRecord, FlightPlanCreationLoadMethod } from '@/db/schema'
 import { generateId } from '@/utils/id'
 import { convertWaypointNameToG1000 } from '@/utils/g1000WaypointName'
-import { apiService, type AirportResult } from '@/services/api'
+import { apiService, FAA_ROUTE_LIST_DID_NOT_LOAD, type AirportResult } from '@/services/api'
 import {
   airportLookupMessage,
   cleanAirportId,
@@ -270,8 +270,13 @@ export function NewFlightPlanPage() {
           })
         }
       }
-    } catch {
-      setRoutePreview({ error: 'Failed to fetch route data. Check your connection.' })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      setRoutePreview({
+        error: message.startsWith(FAA_ROUTE_LIST_DID_NOT_LOAD)
+          ? message
+          : 'Failed to fetch route data. Check your connection.',
+      })
     } finally {
       setFetchingRoute(false)
     }
@@ -323,8 +328,13 @@ export function NewFlightPlanPage() {
           routeId: `${found}/${parts.length} resolved`,
         })
       }
-    } catch {
-      setSequencePreview({ error: 'Failed to fetch waypoint data. Check your connection.' })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      setSequencePreview({
+        error: message.startsWith(FAA_ROUTE_LIST_DID_NOT_LOAD)
+          ? message
+          : 'Failed to fetch waypoint data. Check your connection.',
+      })
     } finally {
       setFetchingSequence(false)
     }

@@ -42,6 +42,45 @@ const routeCache = new Map<string, { originalName: string; g1000Name: string; la
 
 export type RouteType = 'IR' | 'SR' | 'VR'
 
+export type RoutePointRef = { ptIdent?: string; nxPoint?: string }
+
+/** The route's last listed point names a next point the list does not contain. */
+export function routeEndNamesMissingPoint(waypoints: RoutePointRef[]): { last: string; missing: string } | null {
+  const ids = new Set(waypoints.map((point) => (point.ptIdent ?? '').trim().toUpperCase()).filter(Boolean))
+  if (ids.size === 0) return null
+  const byId = new Map<string, RoutePointRef>()
+  const pointedAt = new Set<string>()
+  for (const point of waypoints) {
+    const id = (point.ptIdent ?? '').trim().toUpperCase()
+    if (!id || byId.has(id)) continue
+    byId.set(id, point)
+    const next = (point.nxPoint ?? '').trim().toUpperCase()
+    if (next && ids.has(next)) pointedAt.add(next)
+  }
+  const starts = [...ids].filter((id) => !pointedAt.has(id))
+  let current = starts[0] ?? [...ids][0]
+  const seen = new Set<string>()
+  while (current && !seen.has(current)) {
+    seen.add(current)
+    const next = (byId.get(current)?.nxPoint ?? '').trim().toUpperCase()
+    if (!next) return null
+    if (!ids.has(next)) return { last: current, missing: next }
+    current = next
+  }
+  return null
+}
+
+export const FAA_ROUTE_LIST_DID_NOT_LOAD =
+  'The local Federal Aviation Administration (FAA) route list did not load.'
+
+export function faaRouteListMissingMessage(routeLabel: string, last: string, missing: string): string {
+  return `${FAA_ROUTE_LIST_DID_NOT_LOAD} The public map for ${routeLabel} ends at ${last} and names ${missing}, which is not in the list, so the route was not used.`
+}
+
+export function resetRouteCache(): void {
+  routeCache.clear()
+}
+
 interface ArcGisFeature {
   attributes: Record<string, unknown>
 }
@@ -152,6 +191,13 @@ export const apiService = {
           ptIdent,
           nxPoint,
         })
+      }
+    }
+
+    if (routeType === 'IR' || routeType === 'VR') {
+      const gap = routeEndNamesMissingPoint(results)
+      if (gap) {
+        throw new Error(faaRouteListMissingMessage(`${routeType}${num}`, gap.last, gap.missing))
       }
     }
 

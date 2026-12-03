@@ -8,7 +8,7 @@ import {
   loadWaypointsFromSequence,
   routeLoadRequest,
 } from '@/utils/loadMtrWaypoints'
-import { apiService } from '@/services/api'
+import { apiService, FAA_ROUTE_LIST_DID_NOT_LOAD } from '@/services/api'
 
 type LoadMethod = 'route' | 'sequence'
 
@@ -88,8 +88,13 @@ export function CoordinatorRouteLoadForm({ savedPlans, onLoaded }: Props) {
           })
         }
       }
-    } catch {
-      setPreview({ error: 'Failed to fetch waypoint data. Check your connection.' })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      setPreview({
+        error: message.startsWith(FAA_ROUTE_LIST_DID_NOT_LOAD)
+          ? message
+          : 'Failed to fetch waypoint data. Check your connection.',
+      })
     } finally {
       setFetching(false)
     }
