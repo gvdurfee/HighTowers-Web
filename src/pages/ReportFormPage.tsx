@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/schema'
@@ -6,19 +6,26 @@ import type { MissionRecord, WaypointRecord } from '@/db/schema'
 import { generateId } from '@/utils/id'
 import {
   defaultTowerEntries,
-  fromPersistedStructure,
-  fromPersistedLighting,
   STRUCTURE_OPTIONS,
   LIGHTING_OPTIONS,
   type TowerEntry,
   type StructureType,
   type Lighting,
 } from '@/types/reportForm'
+import { teamProgressCatalog } from '@/services/teamPlanRecord'
 import {
-  buildRouteSurveyTowerNotes,
-  routeSurveyAglField,
-  routeSurveyMslField,
-} from '@/utils/routeSurveyTowerRow'
+  airForceTowerEntry,
+  catalogReceiptRows,
+  duplicateTowerPairs,
+  formGroupLabel,
+  formGroups,
+  NEW_MEXICO_WING,
+  parseCrewTowerFile,
+  reviewCrewUpload,
+  sortieReceiptStatus,
+  sortCrewTowerDrafts,
+  TOWERS_PER_AIR_FORCE_FORM,
+} from '@/services/crewTowerExchange'
 import { GuidedHint } from '@/components/GuidedHint'
 import { useHintsSeen } from '@/hooks/useHintsSeen'
 import {
@@ -45,12 +52,43 @@ function notesToPersist(textareaValue: string): string | undefined {
   return t
 }
 
-function formatCoordinate(value: number, isLatitude: boolean): string {
-  const direction = isLatitude ? (value >= 0 ? 'N' : 'S') : value >= 0 ? 'E' : 'W'
-  const absVal = Math.abs(value)
-  const d = Math.floor(absVal)
-  const m = (absVal - d) * 60
-  return `${direction}${d}°${m.toFixed(2)}'`
+type FormTower = { reportId: string; entry: TowerEntry }
+
+async function loadFormTowers(mission: MissionRecord): Promise<FormTower[]> {
+  const reports = await db.towerReports.where('missionId').equals(mission.id).toArray()
+  const locations = await Promise.all(reports.map((report) => db.towerLocations.get(report.towerLocationId)))
+  let waypoints: WaypointRecord[] = []
+  if (mission.flightPlanId) {
+    waypoints = await db.waypoints.where('flightPlanId').equals(mission.flightPlanId).sortBy('sequence')
+  }
+  const crewWaypoints = waypoints.map((waypoint) => ({
+    id: waypoint.id,
+    originalName: waypoint.originalName,
+    sequence: waypoint.sequence,
+    latitude: waypoint.latitude,
+    longitude: waypoint.longitude,
+  }))
+  const drafts = reports.flatMap((report, index) => {
+    const loc = locations[index]
+    if (!loc) return []
+    return [
+      {
+        report,
+        loc,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        groundElevationFt: loc.elevation,
+        nearestWaypointId: loc.nearestWaypointId,
+        distanceNm: loc.distanceFromWaypoint,
+        bearingDeg: loc.bearingFromWaypoint,
+        reportTime: report.reportDate,
+      },
+    ]
+  })
+  return sortCrewTowerDrafts(drafts, crewWaypoints).map((row) => ({
+    reportId: row.report.id,
+    entry: airForceTowerEntry(row.loc, row.report, waypoints),
+  }))
 }
 
 function parseDate(s: string): Date | null {
@@ -124,7 +162,10 @@ export function ReportFormPage() {
   const [mtrRoute, setMtrRoute] = useState('')
   const [date, setDate] = useState('')
   const [additionalNotes, setAdditionalNotes] = useState(ADDITIONAL_NOTES_DEFAULT)
-  const [towerEntries, setTowerEntries] = useState<TowerEntry[]>(defaultTowerEntries())
+  const [formTowers, setFormTowers] = useState<FormTower[]>([])
+  const [formPage, setFormPage] = useState(0)
+  const [uploadMessage, setUploadMessage] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [selectedFlightPlanToAssociate, setSelectedFlightPlanToAssociate] = useState<string | null>(null)
   const [showSaveConfirmation, setShowSaveConfirmation] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -143,42 +184,11 @@ export function ReportFormPage() {
     !!mtrRoute.trim() &&
     !!date.trim()
 
-  const loadTowerEntries = useCallback(
-    async (mission: MissionRecord) => {
-      const reports = await db.towerReports
-        .where('missionId')
-        .equals(mission.id)
-        .sortBy('reportDate')
-      const locations = await Promise.all(
-        reports.map((r) => db.towerLocations.get(r.towerLocationId))
-      )
-      let wps: WaypointRecord[] = []
-      if (mission.flightPlanId) {
-        wps = await db.waypoints
-          .where('flightPlanId')
-          .equals(mission.flightPlanId)
-          .sortBy('sequence')
-      }
-      const entries = defaultTowerEntries()
-      for (let i = 0; i < Math.min(reports.length, 6); i++) {
-        const r = reports[i]
-        const loc = locations[i]
-        if (!loc) continue
-        const notes = buildRouteSurveyTowerNotes(loc, wps, r.notes)
-        entries[i] = {
-          structureType: fromPersistedStructure(r.structureType),
-          lighting: fromPersistedLighting(r.structureLighting),
-          latitude: formatCoordinate(loc.latitude, true),
-          longitude: formatCoordinate(loc.longitude, false),
-          agl: routeSurveyAglField(loc, r.estimatedHeight),
-          msl: routeSurveyMslField(loc),
-          notes,
-        }
-      }
-      setTowerEntries(entries)
-    },
-    []
-  )
+  const loadTowerEntries = useCallback(async (mission: MissionRecord) => {
+    const towers = await loadFormTowers(mission)
+    setFormTowers(towers)
+    setFormPage((page) => Math.min(page, Math.max(0, formGroups(towers).length - 1)))
+  }, [])
 
   const populateFromMission = useCallback((mission: MissionRecord) => {
     setPocName(mission.pocName ?? '')
@@ -195,9 +205,10 @@ export function ReportFormPage() {
     if (selectedMission && date) {
       loadTowerEntries(selectedMission)
     } else if (!selectedMissionId) {
-      setTowerEntries(defaultTowerEntries())
+      setFormTowers([])
+      setFormPage(0)
     }
-  }, [selectedMissionId, selectedMission, date, loadTowerEntries])
+  }, [selectedMissionId, selectedMission, date, loadTowerEntries, reloadKey])
 
   useEffect(() => {
     if (selectedMission) {
@@ -255,14 +266,11 @@ export function ReportFormPage() {
           email: email.trim() || undefined,
           notes: notesToPersist(additionalNotes),
         })
-        const sortedReports = (
-          await db.towerReports.where('missionId').equals(selectedMission.id).toArray()
-        ).sort((a, b) => a.reportDate.localeCompare(b.reportDate))
-        for (let i = 0; i < Math.min(towerEntries.length, sortedReports.length); i++) {
-          await db.towerReports.update(sortedReports[i].id, {
-            structureType: towerEntries[i].structureType || undefined,
-            structureLighting: towerEntries[i].lighting || undefined,
-            notes: towerEntries[i].notes.trim() || undefined,
+        for (const row of formTowers) {
+          await db.towerReports.update(row.reportId, {
+            structureType: row.entry.structureType || undefined,
+            structureLighting: row.entry.lighting || undefined,
+            notes: row.entry.notes.trim() || undefined,
           })
         }
         setShowSaveConfirmation(true)
@@ -325,16 +333,173 @@ export function ReportFormPage() {
     setMtrRoute('')
     setDate('')
     setAdditionalNotes(ADDITIONAL_NOTES_DEFAULT)
-    setTowerEntries(defaultTowerEntries())
+    setFormTowers([])
+    setFormPage(0)
+    setUploadMessage(null)
   }
 
   const updateTowerEntry = (index: number, updates: Partial<TowerEntry>) => {
-    setTowerEntries((prev) => {
+    const globalIndex = formPage * TOWERS_PER_AIR_FORCE_FORM + index
+    setFormTowers((prev) => {
+      if (!prev[globalIndex]) return prev
       const next = [...prev]
-      next[index] = { ...next[index], ...updates }
+      next[globalIndex] = { ...next[globalIndex], entry: { ...next[globalIndex].entry, ...updates } }
       return next
     })
   }
+
+  const savedTeamPlan = useLiveQuery(async () => {
+    if (!selectedMission?.flightPlanId) return null
+    return (await db.teamPlans.get(selectedMission.flightPlanId)) ?? null
+  }, [selectedMission?.flightPlanId, reloadKey])
+
+  const crewImports = useLiveQuery(async () => {
+    if (!selectedMissionId) return []
+    return db.crewTowerImports.where('missionId').equals(selectedMissionId).toArray()
+  }, [selectedMissionId, reloadKey])
+
+  const duplicateRows = useLiveQuery(async () => {
+    if (!selectedMissionId) return []
+    const reports = await db.towerReports.where('missionId').equals(selectedMissionId).toArray()
+    const locations = await Promise.all(reports.map((report) => db.towerLocations.get(report.towerLocationId)))
+    return reports.flatMap((report, index) => {
+      const loc = locations[index]
+      if (!loc) return []
+      return [
+        {
+          id: report.id,
+          latitude: loc.latitude,
+          longitude: loc.longitude,
+          elevation: loc.elevation,
+          height: report.estimatedHeight,
+          team: report.sourceTeam,
+          sortie: report.sourceSortie,
+          reportTime: report.reportDate,
+        },
+      ]
+    })
+  }, [selectedMissionId, reloadKey])
+
+  const receiptLines = useMemo(() => {
+    if (!savedTeamPlan) return []
+    const catalog = teamProgressCatalog({ plan: savedTeamPlan, points: [], legWidths: null })
+    return sortieReceiptStatus(catalogReceiptRows(catalog), crewImports ?? [])
+  }, [savedTeamPlan, crewImports])
+
+  const formPages = formGroups(formTowers)
+  const visiblePage = Math.min(formPage, Math.max(0, formPages.length - 1))
+  const pageRows = formPages[visiblePage] ?? []
+  const blankCount = TOWERS_PER_AIR_FORCE_FORM - pageRows.length
+  const duplicatePairs = duplicateTowerPairs(duplicateRows ?? [])
+
+  const uploadCrewFile = async (file: File) => {
+    setErrorMessage(null)
+    setUploadMessage(null)
+    if (!selectedMission) {
+      setErrorMessage('Select a mission before uploading a crew file.')
+      return
+    }
+    const parsed = parseCrewTowerFile(await file.text())
+    if (!parsed.ok) {
+      setErrorMessage(parsed.message)
+      return
+    }
+    const known = await db.crewTowerImports.toArray()
+    const review = reviewCrewUpload({
+      file: parsed.file,
+      missionNumber: selectedMission.missionNumber ?? missionNumber,
+      mtrRoute: selectedMission.mtrRoute ?? mtrRoute,
+      knownExportIds: known.map((row) => row.exportId),
+    })
+    if (!review.ok) {
+      setErrorMessage(review.message)
+      return
+    }
+    const waypoints = selectedMission.flightPlanId
+      ? await db.waypoints.where('flightPlanId').equals(selectedMission.flightPlanId).toArray()
+      : []
+    await db.transaction('rw', [db.towerLocations, db.cameraData, db.towerReports, db.crewTowerImports], async () => {
+      for (const tower of parsed.file.towers) {
+        const locId = generateId()
+        const cameraId = generateId()
+        const reportId = generateId()
+        const waypoint = tower.waypointName
+          ? waypoints.find((item) => item.originalName.toUpperCase() === tower.waypointName!.toUpperCase())
+          : undefined
+        await db.towerLocations.add({
+          id: locId,
+          latitude: tower.latitude,
+          longitude: tower.longitude,
+          elevation: tower.groundElevationFt,
+          nearestWaypointId: waypoint?.id,
+          distanceFromWaypoint: tower.distanceNm,
+          bearingFromWaypoint: tower.bearingDeg,
+          noImageGps: tower.noImageGps || undefined,
+          towerNotVisibleOnMap: tower.towerNotVisibleOnMap || undefined,
+        })
+        await db.cameraData.add({
+          id: cameraId,
+          latitude: tower.latitude,
+          longitude: tower.longitude,
+          elevation: tower.groundElevationFt,
+          focalLength: 0,
+          sensorHeight: 0,
+          timestamp: tower.reportTime,
+        })
+        await db.towerReports.add({
+          id: reportId,
+          missionId: selectedMission.id,
+          towerLocationId: locId,
+          cameraDataId: cameraId,
+          estimatedHeight: tower.estimatedHeightFt,
+          reportDate: tower.reportTime,
+          structureType: tower.structureType,
+          structureLighting: tower.lighting,
+          mtrRoute: selectedMission.mtrRoute,
+          notes: tower.notes,
+          sourceExportId: parsed.file.exportId,
+          sourceTeam: parsed.file.team,
+          sourceSortie: parsed.file.sortie,
+        })
+      }
+      await db.crewTowerImports.add({
+        exportId: parsed.file.exportId,
+        missionId: selectedMission.id,
+        missionNumber: parsed.file.missionNumber,
+        mtrRoute: parsed.file.mtrRoute,
+        flightDate: parsed.file.flightDate || undefined,
+        team: parsed.file.team,
+        sortie: parsed.file.sortie,
+        fileDate: parsed.file.fileDate,
+        importedAt: new Date().toISOString(),
+        towerCount: parsed.file.towers.length,
+      })
+    })
+    setUploadMessage(
+      `Added ${parsed.file.towers.length} tower${parsed.file.towers.length === 1 ? '' : 's'}. The mission header was left as it is.`
+    )
+    setReloadKey((value) => value + 1)
+    await loadTowerEntries(selectedMission)
+  }
+
+  const deleteReportedTower = async (reportId: string) => {
+    if (!selectedMission) return
+    const report = await db.towerReports.get(reportId)
+    if (!report) return
+    if (!window.confirm('Delete this tower? It will not be on the Air Force form or the content pack.')) return
+    await db.transaction('rw', [db.towerReports, db.towerLocations, db.cameraData], async () => {
+      await db.towerReports.delete(reportId)
+      if (report.towerLocationId) await db.towerLocations.delete(report.towerLocationId)
+      if (report.cameraDataId) await db.cameraData.delete(report.cameraDataId)
+    })
+    setReloadKey((value) => value + 1)
+    await loadTowerEntries(selectedMission)
+  }
+
+  const pageEntries = defaultTowerEntries()
+  pageRows.forEach((row, index) => {
+    pageEntries[index] = row.entry
+  })
 
   return (
     <div className="app-page-shell overflow-auto">
@@ -585,27 +750,128 @@ export function ReportFormPage() {
               hintId={HINT_REPORT_TOWERS}
               stepNumber={5}
               title="Tower rows"
-              body="Complete up to six towers. Coordinates and heights come from Tower Data Analysis. After analysis is finished, come back here to set Structure Type and Lighting on each row — those do not fill automatically. Leave unused rows blank."
+              body="Each form holds six towers in route order. Tower 7 starts the next form. Coordinates and heights come from Tower Data Analysis or an uploaded crew file. Set Structure Type and Lighting here. Leave unused rows blank."
               isSeen={isSeen(HINT_REPORT_TOWERS)}
               onDismiss={markSeen}
               surface="light"
             />
           </div>
           <p className="text-sm text-gray-500 mb-4">
-            Document up to six towers. Leave any unused rows blank. To update the ForeFlight content
-            pack after the survey, use{' '}
+            {NEW_MEXICO_WING} supplies this report. Crew and team names are not printed on the form.
+            Towers are listed in route order, six to a form. Leave unused rows blank. To update the
+            Military Training Route content pack from the combined coordinates, use{' '}
             <Link to="/export" className="text-cap-ultramarine font-medium hover:underline">
               Export Reported Data
-            </Link>{' '}
-            when you deliver the customer PDF.
+            </Link>
+            .
           </p>
+
+          {selectedMission && (
+            <div className="mb-6 space-y-3">
+              <label className="block text-sm font-medium text-gray-700">
+                Upload crew tower file
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  aria-label="Upload crew tower file"
+                  className="mt-1 block w-full text-sm"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void uploadCrewFile(file)
+                  }}
+                />
+              </label>
+              <p className="text-sm text-gray-600">
+                Uploads add towers. They do not replace towers already on this mission, and they do
+                not change the mission header, the flight plan, or the sortie mile-marks.
+              </p>
+              {uploadMessage && <p className="text-sm text-green-700">{uploadMessage}</p>}
+            </div>
+          )}
+
+          {receiptLines.length > 0 && (
+            <div className="mb-6">
+              <h3 className="text-sm font-semibold text-gray-900 mb-2">Who has reported</h3>
+              <ul className="text-sm text-gray-700 space-y-1">
+                {receiptLines.map((row) => (
+                  <li key={row.id}>
+                    {row.label}: {row.status}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {duplicatePairs.length > 0 && (
+            <div className="mb-6 space-y-4">
+              <h3 className="text-sm font-semibold text-gray-900">Possible duplicate towers</h3>
+              <p className="text-sm text-gray-600">
+                These towers are within 30 meters. Delete one so it is left off the final report.
+              </p>
+              {duplicatePairs.map(([left, right]) => (
+                <div key={`${left.id}-${right.id}`} className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[left, right].map((tower) => (
+                    <div key={tower.id} className="p-3 border border-amber-300 bg-amber-50 rounded-lg text-sm">
+                      <p>
+                        {tower.latitude.toFixed(4)}, {tower.longitude.toFixed(4)}
+                      </p>
+                      <p>
+                        AGL {tower.height != null ? Math.round(tower.height) : '—'} ft · MSL{' '}
+                        {Math.round(tower.elevation)} ft
+                      </p>
+                      <p>
+                        {tower.team ? `${tower.team} sortie ${tower.sortie ?? '—'}` : 'Saved in this browser'}
+                      </p>
+                      <p className="text-gray-600">{tower.reportTime}</p>
+                      <button
+                        type="button"
+                        onClick={() => void deleteReportedTower(tower.id)}
+                        className="mt-2 px-3 py-1 border border-cap-pimento text-cap-pimento rounded-lg"
+                      >
+                        Delete this tower
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {formPages.length > 1 && (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {formPages.map((_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => setFormPage(index)}
+                  aria-label={formGroupLabel(index, formPages.length, formTowers.length)}
+                  className={`px-3 py-1 rounded-lg border text-sm ${
+                    index === visiblePage
+                      ? 'bg-cap-ultramarine text-white border-cap-ultramarine'
+                      : 'border-gray-300 hover:bg-gray-50'
+                  }`}
+                >
+                  {formGroupLabel(index, formPages.length, formTowers.length)}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="space-y-6">
-            {towerEntries.map((entry, i) => (
+            {pageRows.map((row, i) => (
               <TowerEntryRow
-                key={i}
-                index={i + 1}
-                entry={entry}
+                key={row.reportId}
+                index={visiblePage * TOWERS_PER_AIR_FORCE_FORM + i + 1}
+                entry={row.entry}
                 onChange={(u) => updateTowerEntry(i, u)}
+              />
+            ))}
+            {Array.from({ length: blankCount }, (_, i) => (
+              <TowerEntryRow
+                key={`blank-${visiblePage}-${i}`}
+                index={visiblePage * TOWERS_PER_AIR_FORCE_FORM + pageRows.length + i + 1}
+                entry={defaultTowerEntries()[0]}
+                onChange={() => undefined}
               />
             ))}
           </div>
@@ -666,7 +932,7 @@ export function ReportFormPage() {
                     mtrRoute,
                     date,
                     additionalNotes,
-                    towerEntries,
+                    towerEntries: pageEntries,
                   },
                 },
               })

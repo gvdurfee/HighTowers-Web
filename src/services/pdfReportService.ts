@@ -627,6 +627,12 @@ export type AirForceReportPdfOptions = {
    * Tower rows, photos, and the mission-map appendix are omitted.
    */
   noNewTowers?: boolean
+  /**
+   * Towers for this form, already in route order.
+   * At most six are printed. Their photos follow this list.
+   * Omit to keep report-date order and the first six rows.
+   */
+  orderedReportIds?: string[]
 }
 
 export async function generateAirForceReportPdf(
@@ -638,9 +644,21 @@ export async function generateAirForceReportPdf(
   const mission = await db.missions.get(missionId)
   if (!mission) throw new Error('Mission not found')
 
-  const reports = noNewTowers
+  const loaded = noNewTowers
     ? []
-    : await db.towerReports.where('missionId').equals(missionId).sortBy('reportDate')
+    : await db.towerReports.where('missionId').equals(missionId).toArray()
+  const orderedIds = options?.orderedReportIds
+  const byDate = [...loaded].sort((a, b) => a.reportDate.localeCompare(b.reportDate))
+  const ordered = orderedIds
+    ? orderedIds.flatMap((id) => {
+        const found = loaded.find((report) => report.id === id)
+        return found ? [found] : []
+      })
+    : null
+  const photoSource = ordered ?? byDate
+  /** One form prints six towers. A caller that passes a route-ordered group gets that group only. */
+  const reports = ordered ? photoSource.slice(0, 6) : byDate
+  const appendixReports = ordered ? reports : photoSource
 
   const locations = await Promise.all(
     reports.map((r) => db.towerLocations.get(r.towerLocationId))
@@ -754,7 +772,7 @@ export async function generateAirForceReportPdf(
   const overlayLabelTextColor = rgb(0.12, 0.1, 0.08)
 
   // Append tower image pages (compressed for email), then mission map — all landscape appendix
-  const sortedReportsWithImages = reports.filter(
+  const sortedReportsWithImages = appendixReports.filter(
     (r) => r.annotatedImageDataUrl && r.annotatedImageDataUrl.length > 0
   )
 

@@ -80,10 +80,8 @@ export function ContentPackMissionCloseout({ selectedMission }: Props) {
     const towers: { lat: number; lon: number; groundElevationFt?: number }[] = []
     const observationNumbers: number[] = []
     for (let i = 0; i < reports.length; i++) {
-      const r = reports[i]
       const loc = locations[i]
       if (!loc) continue
-      if (!r.annotatedImageDataUrl?.trim()) continue
       towers.push({
         lat: loc.latitude,
         lon: loc.longitude,
@@ -271,8 +269,9 @@ export function ContentPackMissionCloseout({ selectedMission }: Props) {
           <p className="text-sm text-gray-600 mt-1">
             Choose the <strong>.zip</strong> you flew with — preview runs automatically when you pick
             the file. Use <strong>Re-run preview</strong> after saving more towers in Tower Data
-            Analysis. Refinements update coordinates within ~30&nbsp;m; new rows use towers with saved
-            photos. Download the updated pack from Downloads, then email it to your Wing maintainer.
+            Analysis or uploading crew files. Refinements update coordinates within ~30&nbsp;m. This
+            update uses every tower coordinate on the mission, once. Download the updated pack from
+            Downloads, then email it to your Wing maintainer.
           </p>
         </div>
         <GuidedHint

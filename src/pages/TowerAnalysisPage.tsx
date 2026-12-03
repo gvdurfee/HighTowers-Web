@@ -4,6 +4,16 @@ import { db } from '@/db/schema'
 import type { WaypointRecord } from '@/db/schema'
 import { generateId } from '@/utils/id'
 import { apiService } from '@/services/api'
+import {
+  buildCrewTowerFile,
+  crewFileName,
+  dispatchTeamsFromPlan,
+  downloadTextFile,
+  sortCrewTowerDrafts,
+  type CrewTowerDraft,
+  type CrewTowerWaypoint,
+} from '@/services/crewTowerExchange'
+import { buildCompressedTowerPhotoPdf, downloadPdfFile, towerPhotoFileName } from '@/services/towerPhotoPdf'
 import { nearestWaypointInfo } from '@/utils/towerWaypointGeometry'
 import { getSensorHeight } from '@/utils/cameraMetadata'
 import { calculateTowerHeight } from '@/utils/heightCalculation'
@@ -45,6 +55,11 @@ export function TowerAnalysisPage() {
       m.mtrRoute &&
       !m.isCompleted
   )
+  const localTowerCount = useLiveQuery(async () => {
+    if (!activeMission) return 0
+    const reports = await db.towerReports.where('missionId').equals(activeMission.id).toArray()
+    return reports.filter((report) => !report.sourceExportId).length
+  }, [activeMission?.id])
 
   const [selectedImage, setSelectedImage] = useState<HTMLImageElement | null>(null)
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null)
@@ -293,6 +308,100 @@ export function TowerAnalysisPage() {
     }
   }
 
+  const exportCrewFile = async () => {
+    if (!activeMission) {
+      setBannerMessage('No active mission. Create one in Air Force Report Form first.')
+      setBannerSuccess(false)
+      setTimeout(() => setBannerMessage(null), 3000)
+      return
+    }
+    const reports = (await db.towerReports.where('missionId').equals(activeMission.id).toArray()).filter(
+      (report) => !report.sourceExportId
+    )
+    if (reports.length === 0) {
+      setBannerMessage('Save a tower on this mission before exporting a crew file.')
+      setBannerSuccess(false)
+      setTimeout(() => setBannerMessage(null), 3000)
+      return
+    }
+    const locations = await Promise.all(reports.map((report) => db.towerLocations.get(report.towerLocationId)))
+    const waypoints: CrewTowerWaypoint[] = activeMission.flightPlanId
+      ? (await db.waypoints.where('flightPlanId').equals(activeMission.flightPlanId).sortBy('sequence')).map(
+          (waypoint) => ({
+            id: waypoint.id,
+            originalName: waypoint.originalName,
+            sequence: waypoint.sequence,
+            latitude: waypoint.latitude,
+            longitude: waypoint.longitude,
+          })
+        )
+      : []
+    const teamPlan = activeMission.flightPlanId ? (await db.teamPlans.get(activeMission.flightPlanId)) ?? null : null
+    const drafts = reports.flatMap((report, index) => {
+      const loc = locations[index]
+      if (!loc) return []
+      const draft: CrewTowerDraft & { imageDataUrl?: string; aglFt?: number; mslFt?: number } = {
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        groundElevationFt: loc.elevation,
+        estimatedHeightFt: report.estimatedHeight,
+        structureType: report.structureType,
+        lighting: report.structureLighting,
+        notes: report.notes,
+        nearestWaypointId: loc.nearestWaypointId,
+        distanceNm: loc.distanceFromWaypoint,
+        bearingDeg: loc.bearingFromWaypoint,
+        noImageGps: loc.noImageGps,
+        towerNotVisibleOnMap: loc.towerNotVisibleOnMap,
+        reportTime: report.reportDate,
+        imageDataUrl: report.annotatedImageDataUrl,
+        aglFt: report.estimatedHeight,
+        mslFt: loc.elevation,
+      }
+      return [draft]
+    })
+    const sorted = sortCrewTowerDrafts(drafts, waypoints)
+    const file = buildCrewTowerFile({
+      exportId: generateId(),
+      missionNumber: activeMission.missionNumber ?? '',
+      mtrRoute: activeMission.mtrRoute ?? '',
+      missionDate: activeMission.date,
+      waypoints,
+      teams: dispatchTeamsFromPlan(teamPlan),
+      towers: sorted,
+    })
+    downloadTextFile(crewFileName(file), JSON.stringify(file, null, 2))
+    let photos = 0
+    let photoFailed = false
+    for (let index = 0; index < sorted.length; index += 1) {
+      const image = sorted[index].imageDataUrl
+      if (!image) continue
+      try {
+        const pdf = await buildCompressedTowerPhotoPdf({
+          imageDataUrl: image,
+          latitude: sorted[index].latitude,
+          longitude: sorted[index].longitude,
+          aglFt: sorted[index].aglFt,
+          mslFt: sorted[index].mslFt,
+        })
+        await new Promise((resolve) => setTimeout(resolve, 250))
+        downloadPdfFile(towerPhotoFileName(file.missionNumber, index + 1), pdf)
+        photos += 1
+      } catch {
+        photoFailed = true
+      }
+    }
+    const tagged = file.team && file.sortie != null ? ` Tagged ${file.team} sortie ${file.sortie}.` : ''
+    const photoPart = photos === 0 ? '' : ` and ${photos} tower photo PDF${photos === 1 ? '' : 's'}`
+    setBannerMessage(
+      photoFailed
+        ? `Crew file downloaded.${tagged} A tower photo PDF could not be built.`
+        : `Crew file downloaded.${tagged} Email the JSON${photoPart} to the Dispatcher.`
+    )
+    setBannerSuccess(!photoFailed)
+    setTimeout(() => setBannerMessage(null), 5000)
+  }
+
   return (
     <div className="app-page-shell overflow-hidden relative">
       <div className="app-panel flex flex-col flex-1 min-h-0 overflow-hidden p-0 shadow-xl">
@@ -432,6 +541,14 @@ export function TowerAnalysisPage() {
                   className="w-full py-2 bg-cap-ultramarine text-white rounded-lg font-medium hover:bg-cap-ultramarine/90 disabled:opacity-50"
                 >
                   Save Tower
+                </button>
+                <button
+                  type="button"
+                  onClick={exportCrewFile}
+                  disabled={!activeMission || (localTowerCount ?? 0) === 0}
+                  className="w-full py-2 border border-cap-ultramarine text-cap-ultramarine rounded-lg font-medium hover:bg-blue-50 disabled:opacity-50"
+                >
+                  Export crew file
                 </button>
               </div>
             </>

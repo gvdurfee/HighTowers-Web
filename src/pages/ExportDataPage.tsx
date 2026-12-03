@@ -12,11 +12,18 @@ import {
   routeSurveyAglField,
   routeSurveyMslField,
 } from '@/utils/routeSurveyTowerRow'
-import type { WaypointRecord } from '@/db/schema'
+import type { TowerLocationRecord, TowerReportRecord, WaypointRecord } from '@/db/schema'
+import {
+  airForceTowerEntry,
+  formGroups,
+  NEW_MEXICO_WING,
+  sortCrewTowerDrafts,
+} from '@/services/crewTowerExchange'
 import {
   generateAirForceReportPdf,
   type ReportFormData,
 } from '@/services/pdfReportService'
+import { downloadPdfFile } from '@/services/towerPhotoPdf'
 import { additionalNotesForPdf } from '@/constants/reportCopy'
 import { ContentPackMissionCloseout } from '@/components/ContentPackMissionCloseout'
 
@@ -37,6 +44,51 @@ function formatCoordinate(value: number, isLatitude: boolean): string {
   return `${direction}${d}°${m.toFixed(2)}'`
 }
 
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function loadTowersInRouteOrder(missionId: string): Promise<{
+  towers: Array<{ report: TowerReportRecord; loc: TowerLocationRecord }>
+  waypoints: WaypointRecord[]
+}> {
+  const mission = await db.missions.get(missionId)
+  const reports = await db.towerReports.where('missionId').equals(missionId).toArray()
+  const locations = await Promise.all(reports.map((report) => db.towerLocations.get(report.towerLocationId)))
+  let waypoints: WaypointRecord[] = []
+  if (mission?.flightPlanId) {
+    waypoints = await db.waypoints.where('flightPlanId').equals(mission.flightPlanId).sortBy('sequence')
+  }
+  const crewWaypoints = waypoints.map((waypoint) => ({
+    id: waypoint.id,
+    originalName: waypoint.originalName,
+    sequence: waypoint.sequence,
+    latitude: waypoint.latitude,
+    longitude: waypoint.longitude,
+  }))
+  const drafts = reports.flatMap((report, index) => {
+    const loc = locations[index]
+    if (!loc) return []
+    return [
+      {
+        report,
+        loc,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        groundElevationFt: loc.elevation,
+        nearestWaypointId: loc.nearestWaypointId,
+        distanceNm: loc.distanceFromWaypoint,
+        bearingDeg: loc.bearingFromWaypoint,
+        reportTime: report.reportDate,
+      },
+    ]
+  })
+  return {
+    towers: sortCrewTowerDrafts(drafts, crewWaypoints).map((row) => ({ report: row.report, loc: row.loc })),
+    waypoints,
+  }
+}
+
 export function ExportDataPage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -55,6 +107,7 @@ export function ExportDataPage() {
   const [formData, setFormData] = useState<ReportFormData | null>(state?.reportData ?? null)
   const [isGenerating, setIsGenerating] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
   /** When true, hide ForeFlight pack upload (PDF-only close-out). */
   const [noContentPackUpdate, setNoContentPackUpdate] = useState(false)
   /** Header-only Air Force PDF: mission ID plus a no-towers note; no photos or map. */
@@ -129,21 +182,42 @@ export function ExportDataPage() {
     }
     setIsGenerating(true)
     setErrorMessage(null)
+    setStatusMessage(null)
     try {
-      const pdfBytes = await generateAirForceReportPdf(selectedMissionId, formData, {
-        noNewTowers,
-      })
       const mission = await db.missions.get(selectedMissionId)
-      const name = mission?.name ?? 'Report'
+      const name = (mission?.name ?? 'Report').replace(/\s+/g, '_')
       const dateStr = formData.date.replace(/\//g, '-')
-      const fileName = `AirForce_Report_${name.replace(/\s+/g, '_')}_${dateStr}.pdf`
-      const blob = new Blob([pdfBytes as BlobPart], { type: 'application/pdf' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = fileName
-      a.click()
-      URL.revokeObjectURL(url)
+      if (noNewTowers) {
+        const pdfBytes = await generateAirForceReportPdf(
+          selectedMissionId,
+          { ...formData, towerEntries: defaultTowerEntries() },
+          { noNewTowers: true }
+        )
+        downloadPdfFile(`AirForce_Report_${name}_${dateStr}.pdf`, pdfBytes)
+        setStatusMessage('Downloaded 1 Air Force form.')
+        return
+      }
+      const { towers, waypoints } = await loadTowersInRouteOrder(selectedMissionId)
+      const groups = formGroups(towers)
+      for (let index = 0; index < groups.length; index += 1) {
+        const entries = defaultTowerEntries()
+        groups[index].forEach((row, rowIndex) => {
+          entries[rowIndex] = airForceTowerEntry(row.loc, row.report, waypoints)
+        })
+        const pdfBytes = await generateAirForceReportPdf(
+          selectedMissionId,
+          { ...formData, towerEntries: entries },
+          { orderedReportIds: groups[index].map((row) => row.report.id) }
+        )
+        const formSuffix = groups.length > 1 ? `_form${index + 1}` : ''
+        downloadPdfFile(`AirForce_Report_${name}${formSuffix}_${dateStr}.pdf`, pdfBytes)
+        if (index < groups.length - 1) await pause(300)
+      }
+      setStatusMessage(
+        groups.length === 1
+          ? 'Downloaded 1 Air Force form.'
+          : `Downloaded ${groups.length} Air Force forms.`
+      )
     } catch (e) {
       setErrorMessage(e instanceof Error ? e.message : 'Failed to generate PDF')
     } finally {
@@ -215,7 +289,7 @@ export function ExportDataPage() {
           <p className="text-sm text-gray-600">
             {noNewTowers
               ? 'The PDF will include mission identification and a note that no new towers were found. Tower rows, photos, and the mission map are left out.'
-              : 'Includes a mission map (route and towers) when Mapbox is configured. Tower photos use a CAP-style location overlay and are compressed to ~500KB each for email sharing.'}
+              : `Each form holds six towers in route order. Tower 7 starts form 2. ${NEW_MEXICO_WING} is the supplier. Crew and team names are not printed. The map is included when Mapbox is configured.`}
           </p>
           <label className="flex items-start gap-3 cursor-pointer">
             <input
@@ -257,6 +331,9 @@ export function ExportDataPage() {
               Back to Report Form
             </button>
           </div>
+          {statusMessage && (
+            <p className="text-sm text-green-700" role="status">{statusMessage}</p>
+          )}
           {errorMessage && (
             <div className="p-4 bg-red-50 text-cap-pimento rounded-lg">{errorMessage}</div>
           )}

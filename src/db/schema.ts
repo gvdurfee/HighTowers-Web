@@ -101,6 +101,24 @@ export interface TowerReportRecord {
   structureLighting?: string
   mtrRoute?: string
   notes?: string
+  /** Set when a Dispatcher upload appended this tower. Absent on a tower saved in this browser. */
+  sourceExportId?: string
+  sourceTeam?: string
+  sourceSortie?: number
+}
+
+/** One accepted crew-file upload. The export id is the key, so the same file cannot be applied twice. */
+export interface CrewTowerImportRecord {
+  exportId: string
+  missionId: string
+  missionNumber: string
+  mtrRoute: string
+  flightDate?: string
+  team?: string
+  sortie?: number
+  fileDate: string
+  importedAt: string
+  towerCount: number
 }
 
 /** Mission (Air Force report) */
@@ -142,6 +160,7 @@ export class HighTowersDB extends Dexie {
   cachedServerContentPacks!: Table<CachedServerContentPackRecord, string>
   offsetPlans!: Table<SavedOffsetPlan, string>
   teamPlans!: Table<SavedTeamPlan, string>
+  crewTowerImports!: Table<CrewTowerImportRecord, string>
 
   constructor() {
     super('HighTowersDB')
@@ -187,6 +206,20 @@ export class HighTowersDB extends Dexie {
       cachedServerContentPacks: 'id, cachedAt',
       offsetPlans: 'flightPlanId',
       teamPlans: 'flightPlanId',
+    })
+    // Import receipts only. Tower source fields live on the existing report rows and are not indexed.
+    this.version(5).stores({
+      airports: 'id',
+      waypoints: 'id, flightPlanId',
+      flightPlans: 'id',
+      towerLocations: 'id',
+      cameraData: 'id',
+      towerReports: 'id, missionId',
+      missions: 'id',
+      cachedServerContentPacks: 'id, cachedAt',
+      offsetPlans: 'flightPlanId',
+      teamPlans: 'flightPlanId',
+      crewTowerImports: 'exportId, missionId',
     })
   }
 }
