@@ -1,8 +1,9 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { compressImageForEmail } from '@/utils/imageCompression'
 
-const LANDSCAPE_WIDTH = 792
-const LANDSCAPE_HEIGHT = 612
+/** US Letter portrait, the same 8.5 by 11 inch sheet the Air Force form prints on. */
+const PAGE_WIDTH = 612
+const PAGE_HEIGHT = 792
 const MARGIN = 36
 
 function formatLatitude(value: number): string {
@@ -31,8 +32,8 @@ function dataUrlToBytes(dataUrl: string): Uint8Array {
 }
 
 /**
- * One landscape page for a tower photo the crew emails with the JSON file.
- * Uses the same JPEG compression as the customer report.
+ * One 8.5 by 11 inch page for a tower photo the crew emails with the JSON file.
+ * The photo is the same email-sized JPEG the customer report already uses.
  */
 export async function buildCompressedTowerPhotoPdf(opts: {
   imageDataUrl: string
@@ -44,13 +45,13 @@ export async function buildCompressedTowerPhotoPdf(opts: {
   const compressed = await compressImageForEmail(opts.imageDataUrl)
   const jpeg = dataUrlToBytes(compressed)
   const pdf = await PDFDocument.create()
-  const page = pdf.addPage([LANDSCAPE_WIDTH, LANDSCAPE_HEIGHT])
+  const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT])
   const image = await pdf.embedJpg(jpeg)
-  const contentWidth = LANDSCAPE_WIDTH - MARGIN * 2
-  const contentHeight = LANDSCAPE_HEIGHT - MARGIN * 2
+  const contentWidth = PAGE_WIDTH - MARGIN * 2
+  const contentHeight = PAGE_HEIGHT - MARGIN * 2
   const fitted = image.scaleToFit(contentWidth, contentHeight)
   const x = MARGIN + (contentWidth - fitted.width) / 2
-  const y = LANDSCAPE_HEIGHT - MARGIN - fitted.height
+  const y = MARGIN + (contentHeight - fitted.height) / 2
   page.drawImage(image, { x, y, width: fitted.width, height: fitted.height })
 
   const agl = opts.aglFt != null ? String(Math.round(opts.aglFt)) : '—'
