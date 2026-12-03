@@ -14,6 +14,7 @@ import {
   planIdFromMapSearch,
   readReviewMarks,
   reviewMarksAfterChange,
+  reviewMarksForLoadedTeams,
   saveBarStatus,
   saveBlocker,
   teamDispatchMapPath,
@@ -70,11 +71,41 @@ describe('team dispatch review marks', () => {
       reason: 'Segments overlap.',
     })
     expect(saveBlocker({ missingSideLabels: [], segmentMessages: [] }).reason).toBeNull()
+    expect(
+      saveBlocker({
+        missingSideLabels: [],
+        segmentMessages: [],
+        overLimit: { ident: 'KABQ', number: 1, nm: 441.6 },
+      }).reason
+    ).toBe('KABQ sortie 1 is 441.6 NM. Add a refuel airport or another aircraft.')
+    expect(
+      saveBlocker({
+        missingSideLabels: [],
+        segmentMessages: [],
+        overLimit: { ident: 'KABQ', number: 1, nm: 441.6, added: true },
+      }).reason
+    ).toBe('Added KABQ sortie 1 is 441.6 NM. Add a refuel airport or another aircraft.')
     expect(saveBarStatus({ stale: true, unsaved: true, saved: true })).toBe('Results out of date. Run again.')
     expect(saveBarStatus({ stale: false, unsaved: true, saved: true })).toBe('Unsaved changes')
     expect(saveBarStatus({ stale: false, unsaved: false, saved: true })).toBe('Saved')
     expect(teamDispatchMapPath('plan-a')).toBe('/map?plan=plan-a')
     expect(planIdFromMapSearch('plan=plan-a')).toBe('plan-a')
+  })
+
+  it('keeps the Sortie 1 mark when a loaded plan adds team 4 and the home sides are unchanged', () => {
+    const reviewed = JSON.stringify({ team1: 'inner', team2: 'outer', team3: 'inner' })
+    const marks = markSectionReviewed({}, 'sides', reviewed)
+    marks.route = 'vr114'
+    const loaded = { team1: 'inner', team2: 'outer', team3: 'inner', team4: 'outer' }
+    const kept = reviewMarksForLoadedTeams(marks, loaded)
+    expect(kept.sides).toBe(JSON.stringify(loaded))
+    expect(kept.route).toBe('vr114')
+    expect(reviewMarksAfterChange(kept, { route: 'vr114', sides: JSON.stringify(loaded) }).sides).toBe(
+      JSON.stringify(loaded)
+    )
+    const changedHome = reviewMarksForLoadedTeams(marks, { ...loaded, team1: 'outer' })
+    expect(changedHome.sides).toBe(reviewed)
+    expect(reviewMarksAfterChange(changedHome, { sides: JSON.stringify({ ...loaded, team1: 'outer' }) }).sides).toBeUndefined()
   })
 })
 

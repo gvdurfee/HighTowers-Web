@@ -55,6 +55,33 @@ export function clearReviewedSections(marks: ReviewMarks, ids: TeamDispatchSecti
   return next
 }
 
+/**
+ * A loaded added aircraft joins the Sortie 1 sides.
+ * When every side that was already reviewed is unchanged, record the loaded teams on that mark.
+ * A home side that changed is left for reviewMarksAfterChange to drop.
+ */
+export function reviewMarksForLoadedTeams(
+  marks: ReviewMarks,
+  loadedSides: Record<string, string | null | undefined>
+): ReviewMarks {
+  const saved = marks.sides
+  if (saved == null) return marks
+  let previous: Record<string, unknown>
+  try {
+    const parsed = JSON.parse(saved) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return marks
+    previous = parsed as Record<string, unknown>
+  } catch {
+    return marks
+  }
+  for (const [id, side] of Object.entries(previous)) {
+    if ((loadedSides[id] ?? null) !== (side ?? null)) return marks
+  }
+  const next = JSON.stringify(loadedSides)
+  if (next === saved) return marks
+  return { ...marks, sides: next }
+}
+
 /** Drop a reviewed mark when that section's fields no longer match the snapshot. */
 export function reviewMarksAfterChange(marks: ReviewMarks, signatures: Record<string, string>): ReviewMarks {
   let changed = false
@@ -71,7 +98,7 @@ export function reviewMarksAfterChange(marks: ReviewMarks, signatures: Record<st
 export function saveBlocker(opts: {
   missingSideLabels: string[]
   segmentMessages: string[]
-  overLimit?: { ident: string; number: number; nm: number } | null
+  overLimit?: { ident: string; number: number; nm: number; added?: boolean } | null
   coverageMessage?: string | null
 }): { sectionId: TeamDispatchSectionId | null; reason: string | null } {
   if (opts.missingSideLabels.length > 0) {
@@ -85,9 +112,10 @@ export function saveBlocker(opts: {
   }
   if (opts.overLimit) {
     const nm = Math.round(opts.overLimit.nm * 10) / 10
+    const who = opts.overLimit.added ? `Added ${opts.overLimit.ident}` : opts.overLimit.ident
     return {
       sectionId: 'results',
-      reason: `${opts.overLimit.ident} sortie ${opts.overLimit.number} is ${nm} NM. Add a refuel airport or another aircraft.`,
+      reason: `${who} sortie ${opts.overLimit.number} is ${nm} NM. Add a refuel airport or another aircraft.`,
     }
   }
   return { sectionId: null, reason: null }

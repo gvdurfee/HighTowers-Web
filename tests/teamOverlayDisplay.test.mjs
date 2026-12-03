@@ -10,6 +10,8 @@ import {
   CREW_OVERLAY_CYAN,
   CREW_OVERLAY_LIME,
   CREW_OVERLAY_MAGENTA,
+  CREW_OVERLAY_VIOLET,
+  crewOverlayColor,
   crewOverlayGroups,
   overlayFitCoordinates,
 } from '../src/services/teamOverlayDisplay.ts'
@@ -78,6 +80,29 @@ describe('Show all Sortie Overlays', () => {
     expect(drawn.filter((line) => line.color === CREW_OVERLAY_LIME)).toHaveLength(2)
     expect(drawn.some((line) => line.coordinates[0][0] === -106)).toBe(false)
     expect(on.map((group) => group.color)).toEqual([CREW_OVERLAY_MAGENTA, CREW_OVERLAY_CYAN, CREW_OVERLAY_LIME])
+  })
+
+  it('gives the fourth crew its own color instead of team 1 magenta', () => {
+    const added = {
+      id: 'team4',
+      passes: [line(1, -100.5)],
+      airports: [{ identifier: 'KABQ', latitude: 35.04, longitude: -106.6 }],
+    }
+    const groups = crewOverlayGroups({
+      crews: [...crews, added],
+      selectedCrewId: 'team2',
+      selectedSortie: 1,
+      showAll: true,
+    })
+    expect(groups.map((group) => group.color)).toEqual([
+      CREW_OVERLAY_MAGENTA,
+      CREW_OVERLAY_CYAN,
+      CREW_OVERLAY_LIME,
+      CREW_OVERLAY_VIOLET,
+    ])
+    expect(crewOverlayColor(3)).toBe(CREW_OVERLAY_VIOLET)
+    expect(crewOverlayColor(3)).not.toBe(CREW_OVERLAY_MAGENTA)
+    expect(crewOverlayColor(0)).toBe(CREW_OVERLAY_MAGENTA)
   })
 
   it('omits a KABQ–KTCC return-home ferry and keeps that crew’s survey track', () => {

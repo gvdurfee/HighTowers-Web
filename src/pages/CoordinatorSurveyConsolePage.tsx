@@ -68,6 +68,7 @@ import {
   markTeamPlanAwaitingSave,
   readReviewMarks,
   reviewMarksAfterChange,
+  reviewMarksForLoadedTeams,
   saveBarStatus,
   saveBlocker,
   uncoveredLaneMessage,
@@ -82,7 +83,7 @@ import { CoordinatorOffsetPlans } from '@/components/CoordinatorOffsetPlans'
 import { crewOffsetAirports } from '@/services/coordinatorOffsetExport'
 import { type SortieSide } from '@/services/offsetRouteFpl'
 import { plannerRouteName } from '@survey-planning/g1000Names.js'
-import { buildReliefReturnFile, buildTeamSortieFile, draftTeamPlan, ferryCrossingNote, legacySortieNote, packedDownloadLabel, packedSortieFilename, progressSummaryLines, teamProgressCatalog, teamSortieOffsetRoute, type PackedTeamSortie, type TeamPlanAirport, type TeamRoutePoint } from '@/services/teamPlanRecord'
+import { addedAircraftLabel, buildReliefReturnFile, buildTeamSortieFile, draftTeamPlan, ferryCrossingNote, legacySortieNote, packedDownloadLabel, packedSortieFilename, progressSummaryLines, reliefReturnPilotBrief, teamProgressCatalog, teamSortieOffsetRoute, type PackedTeamSortie, type TeamPlanAirport, type TeamRoutePoint } from '@/services/teamPlanRecord'
 import { progressClearNotice, reconcileSortieProgress, sortieProgressId } from '@/services/teamPlanProgress'
 import { resolvePublishedLegWidths, routeCurveSide, segmentCurveSide } from '@survey-planning/offsetRoutePlan.js'
 import { useHintsSeen } from '@/hooks/useHintsSeen'
@@ -1178,6 +1179,15 @@ export function CoordinatorSurveyConsolePage() {
       }
     }
     downloadSortieFpl(file.xml, filename)
+    setPilotBrief(
+      reliefReturnPilotBrief({
+        ident: team.home.identifier,
+        filename,
+        sortieNumber: sortie.number,
+        refuelIdent: team.refuel.identifier,
+        homeIdent: team.home.identifier,
+      })
+    )
   }
 
   const isAnchorPlan = Boolean(planBundle && isCoordinatorSurveyAnchor(planBundle.plan))
@@ -2316,7 +2326,7 @@ export function CoordinatorSurveyConsolePage() {
           : null
         plan.teams.push({
           id: 'team4',
-          label: relief.ident,
+          label: addedAircraftLabel(relief.ident),
           departure: home,
           landing: home,
           refuelStop: refuel,
@@ -2552,15 +2562,17 @@ export function CoordinatorSurveyConsolePage() {
     }
     markTeamPlanAwaitingSave(planId)
     const fieldsReady = spanTrackRows.length > 0 || Boolean(widthErr)
+    const teamsLoaded = hydratedPlanId === planId
     setReviewMarks((current) => {
       const stored = readReviewMarks(planId)
       const base = Object.keys(current).length > 0 ? current : stored
-      if (!fieldsReady) return base
-      const next = reviewMarksAfterChange(base, reviewSignatures)
+      if (!fieldsReady || !teamsLoaded) return base
+      const aligned = reviewMarksForLoadedTeams(base, crewSides)
+      const next = reviewMarksAfterChange(aligned, reviewSignatures)
       if (next !== base) writeReviewMarks(planId, next)
       return next
     })
-  }, [planId, reviewSignatureKey, spanTrackRows.length, widthErr])
+  }, [planId, reviewSignatureKey, spanTrackRows.length, widthErr, hydratedPlanId, crewSides])
 
   const invalidWidth = spanTrackRows.some((row) => !(Number(row.leftNm) > 0) || !(Number(row.rightNm) > 0))
   const sectionProblems: Partial<Record<TeamDispatchSectionId, string>> = {
@@ -2588,7 +2600,12 @@ export function CoordinatorSurveyConsolePage() {
           .flatMap((team) =>
             team.sorties
               .filter((sortie) => sortie.distanceNm > sortieBudgetNm + 1e-6)
-              .map((sortie) => ({ ident: team.ident, number: sortie.number, nm: sortie.distanceNm }))
+              .map((sortie) => ({
+                ident: team.ident,
+                number: sortie.number,
+                nm: sortie.distanceNm,
+                added: Boolean(team.relief),
+              }))
           )
           .sort((a, b) => b.nm - a.nm)[0] ?? null
       : null

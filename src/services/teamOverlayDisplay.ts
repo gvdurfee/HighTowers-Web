@@ -4,7 +4,14 @@ import type { LonLat } from '@/services/serpentineDisplay'
 export const CREW_OVERLAY_MAGENTA = '#FF2BD6'
 export const CREW_OVERLAY_CYAN = '#00F0FF'
 export const CREW_OVERLAY_LIME = '#B6FF00'
-export const CREW_OVERLAY_COLORS = [CREW_OVERLAY_MAGENTA, CREW_OVERLAY_CYAN, CREW_OVERLAY_LIME] as const
+/** Fourth crew. Not the team-1 magenta, the yellow sortie, the blue centerline, or the orange remainder. */
+export const CREW_OVERLAY_VIOLET = '#B388FF'
+export const CREW_OVERLAY_COLORS = [
+  CREW_OVERLAY_MAGENTA,
+  CREW_OVERLAY_CYAN,
+  CREW_OVERLAY_LIME,
+  CREW_OVERLAY_VIOLET,
+] as const
 
 export function crewOverlayColor(index: number): string {
   return CREW_OVERLAY_COLORS[index % CREW_OVERLAY_COLORS.length]

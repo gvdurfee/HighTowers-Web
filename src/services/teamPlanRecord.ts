@@ -1,4 +1,5 @@
 import { buildCoordinatorCrewOffsetFile } from '@/services/coordinatorOffsetExport'
+import type { SortieFplPilotBrief } from '@/services/sortieFplExport'
 import { G1000Service } from '@/services/g1000'
 import { plannerRouteName } from '@survey-planning/g1000Names.js'
 import { buildSortieOffsetFpl } from '@/services/offsetRouteFpl'
@@ -577,6 +578,36 @@ export function crewWaypointPrefix(homeIdent: string, homes: string[] = []): str
   return assigned.get(homeIdent.trim().toUpperCase()) || 'X'
 }
 
+/** Map and progress name for an aircraft added on a long day. The home ident stays on the airport and the file name. */
+export function addedAircraftLabel(ident: string): string {
+  const name = ident.trim().toUpperCase()
+  return name ? `Added ${name}` : 'Added aircraft'
+}
+
+/** Pilot brief for the refuel-and-return download. The flight plan file is built separately. */
+export function reliefReturnPilotBrief(opts: {
+  ident: string
+  filename: string
+  sortieNumber: number
+  refuelIdent: string
+  homeIdent: string
+}): SortieFplPilotBrief {
+  return {
+    teamLabel: addedAircraftLabel(opts.ident),
+    side: 'Return home',
+    rangeLabel: `${opts.refuelIdent}→${opts.homeIdent}`,
+    startAt: '',
+    passCount: 0,
+    offsetsLabel: '—',
+    ferryInLabel: opts.refuelIdent,
+    ferryOutLabel: opts.homeIdent,
+    warnRoutePointLimit: false,
+    routePointCount: 0,
+    filename: opts.filename,
+    sortieNumber: opts.sortieNumber,
+  }
+}
+
 /** Airport-to-airport file for an added aircraft's refuel-and-return. Survey files stay on buildTeamSortieFile. */
 export function buildReliefReturnFile(opts: {
   routeLabel: string
@@ -1133,8 +1164,10 @@ export type TeamProgressSortie = {
   id: string
   teamId: CrewOverlayId
   number: number
-  /** Crew home field, for the summary line. */
+  /** Crew home field. The summary line uses lineName so an added aircraft is not folded into that field. */
   crew: string
+  /** Name on the progress summary. Home crews keep the airport. An added aircraft keeps its own name. */
+  lineName: string
   /** Home field and sortie number, for the stale-progress notice. */
   label: string
   stops: SurveyStop[]
@@ -1151,12 +1184,19 @@ export function teamProgressCatalog(opts: {
   const rows: TeamProgressSortie[] = []
   for (const team of opts.plan.teams) {
     const crew = team.departure?.identifier || team.label
+    const ownLabel = (team.label ?? '').trim()
+    const lineName =
+      team.id !== 'team4'
+        ? crew
+        : ownLabel && ownLabel.toUpperCase() !== crew.trim().toUpperCase()
+          ? team.label
+          : addedAircraftLabel(crew)
     for (const sortie of team.packedSorties ?? []) {
       if (sortie.returnHomeOnly || sortie.offsetsNm.length === 0) continue
       const id = sortieProgressId(team.id, sortie.number)
       const label = `${crew} sortie ${sortie.number}`
       if (!opts.legWidths || !sortie.side) {
-        rows.push({ id, teamId: team.id, number: sortie.number, crew, label, stops: [], waypointKey: '' })
+        rows.push({ id, teamId: team.id, number: sortie.number, crew, lineName, label, stops: [], waypointKey: '' })
         continue
       }
       const route = teamSortieOffsetRoute({
@@ -1184,6 +1224,7 @@ export function teamProgressCatalog(opts: {
         teamId: team.id,
         number: sortie.number,
         crew,
+        lineName,
         label,
         stops,
         waypointKey: waypointKey(stops),
@@ -1197,20 +1238,20 @@ export function progressSummaryLines(
   catalog: TeamProgressSortie[],
   progress: Record<string, SortieProgress> | undefined
 ): { crews: string[]; plan: string } {
-  const byCrew = new Map<string, { surveyed: number; total: number }>()
+  const byTeam = new Map<string, { name: string; surveyed: number; total: number }>()
   let surveyed = 0
   let total = 0
   for (const sortie of catalog) {
     const miles = surveyLaneNmOf(sortie, progress)
-    const bucket = byCrew.get(sortie.crew) ?? { surveyed: 0, total: 0 }
+    const bucket = byTeam.get(sortie.teamId) ?? { name: sortie.lineName || sortie.crew, surveyed: 0, total: 0 }
     bucket.surveyed = Math.round((bucket.surveyed + miles.surveyed) * 10) / 10
     bucket.total = Math.round((bucket.total + miles.total) * 10) / 10
-    byCrew.set(sortie.crew, bucket)
+    byTeam.set(sortie.teamId, bucket)
     surveyed = Math.round((surveyed + miles.surveyed) * 10) / 10
     total = Math.round((total + miles.total) * 10) / 10
   }
   return {
-    crews: [...byCrew.entries()].map(([crew, miles]) => `${crew}: ${surveySummaryLine(miles.surveyed, miles.total)}`),
+    crews: [...byTeam.values()].map((miles) => `${miles.name}: ${surveySummaryLine(miles.surveyed, miles.total)}`),
     plan: `Plan: ${surveySummaryLine(surveyed, total)}`,
   }
 }

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addedAircraftLabel,
+  buildReliefReturnFile,
   buildTeamSortieFile,
   draftTeamPlan,
+  drawSavedTeam,
   memoryTeamPlanStore,
+  progressSummaryLines,
+  reliefReturnPilotBrief,
+  teamProgressCatalog,
 } from '../src/services/teamPlanRecord.ts'
 import {
   coveredSurveyNm,
@@ -168,5 +174,91 @@ describe('team plan progress', () => {
     expect(marked).toEqual(plain)
     expect(plain.xml).toContain('<flight-plan')
     expect(plain.xml).not.toContain('progress')
+  })
+
+  it('names an added aircraft apart from the home crew on the map and in the progress summary', () => {
+    expect(addedAircraftLabel('kabq')).toBe('Added KABQ')
+    const home = airport('KABQ', 35.04, -106.61)
+    const drawn = drawSavedTeam({
+      team: {
+        id: 'team4',
+        label: addedAircraftLabel('KABQ'),
+        departure: home,
+        landing: home,
+        segmentFrom: null,
+        segmentTo: null,
+        startPoint: null,
+        sorties: [],
+      },
+      points: [],
+      legWidths: null,
+    })
+    expect(`${drawn.overlay.label} · ${drawn.overlay.airport}`).toBe('Added KABQ · KABQ')
+
+    const plan = draftTeamPlan({
+      flightPlanId: 'vr114',
+      savedAt: '2026-12-03T00:00:00.000Z',
+      crews: [{ id: 'team2', label: 'Team 2', departure: home }],
+      sides: { team2: 'outer' },
+      segments: { team2: { from: 'A', to: 'B', start: 'A' } },
+    })
+    const sortie = {
+      number: 1,
+      side: 'outer',
+      surveySide: 'right',
+      offsetsNm: [2.5],
+      fromPt: 'A',
+      toPt: 'B',
+      departureIdent: 'KABQ',
+      landingIdent: 'KTCC',
+      distanceNm: 200,
+      returnHomeOnly: false,
+      startAt: 'A',
+    }
+    plan.teams[0].packedSorties = [sortie]
+    plan.teams.push({
+      id: 'team4',
+      label: 'KABQ',
+      departure: home,
+      landing: home,
+      segmentFrom: 'C',
+      segmentTo: 'D',
+      startPoint: 'C',
+      chosenSide: 'inner',
+      sorties: [],
+      packedSorties: [{ ...sortie, side: 'inner', surveySide: 'left' }],
+    })
+    const catalog = teamProgressCatalog({ plan, points: vr114Points(), legWidths: null })
+    expect(catalog.map((row) => row.lineName)).toEqual(['KABQ', 'Added KABQ'])
+    const lines = progressSummaryLines(catalog, {})
+    expect(lines.crews).toEqual([
+      'KABQ: Surveyed 0.0 of 0.0 NM (0%)',
+      'Added KABQ: Surveyed 0.0 of 0.0 NM (0%)',
+    ])
+    expect(lines.plan).toBe('Plan: Surveyed 0.0 of 0.0 NM (0%)')
+  })
+
+  it('opens a return-home brief without changing the refuel-and-return file', () => {
+    const file = buildReliefReturnFile({
+      routeLabel: 'VR114',
+      home: airport('KABQ', 35.04, -106.61),
+      refuel: airport('KTCC', 35.18, -103.6),
+      sortieNumber: 2,
+    })
+    const brief = reliefReturnPilotBrief({
+      ident: 'KABQ',
+      filename: file.filename,
+      sortieNumber: 2,
+      refuelIdent: 'KTCC',
+      homeIdent: 'KABQ',
+    })
+    expect(brief.teamLabel).toBe('Added KABQ')
+    expect(brief.filename).toBe(file.filename)
+    expect(brief.ferryInLabel).toBe('KTCC')
+    expect(brief.ferryOutLabel).toBe('KABQ')
+    expect(file.xml).toContain('KTCC')
+    expect(file.xml).toContain('KABQ')
+    expect(file.xml).not.toContain('Added KABQ')
+    expect(file.xml).not.toContain('Return home')
   })
 })
