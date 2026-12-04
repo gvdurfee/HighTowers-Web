@@ -37,6 +37,21 @@ import {
 /** US Letter landscape for tower photos and mission map appendix */
 const LANDSCAPE_WIDTH = 792
 const LANDSCAPE_HEIGHT = 612
+
+/** US Letter portrait. The blank form's media box is slightly off this size. */
+export const AIR_FORCE_FORM_PAGE_WIDTH = 612
+export const AIR_FORCE_FORM_PAGE_HEIGHT = 792
+
+/** Fit every page on an Air Force form PDF to US Letter portrait without clipping. */
+export function fitAirForceFormPages(pdfDoc: PDFDocument): void {
+  for (const page of pdfDoc.getPages()) {
+    const { width, height } = page.getSize()
+    const scale = Math.min(AIR_FORCE_FORM_PAGE_WIDTH / width, AIR_FORCE_FORM_PAGE_HEIGHT / height)
+    if (scale !== 1) page.scale(scale, scale)
+    page.setSize(AIR_FORCE_FORM_PAGE_WIDTH, AIR_FORCE_FORM_PAGE_HEIGHT)
+    page.setCropBox(0, 0, AIR_FORCE_FORM_PAGE_WIDTH, AIR_FORCE_FORM_PAGE_HEIGHT)
+  }
+}
 const MARGIN = 36
 
 /** Default AcroForm text — 12pt often clips long emails/phones on the AF template. */
@@ -763,6 +778,7 @@ export async function generateAirForceReportPdf(
   form.updateFieldAppearances()
 
   if (noNewTowers) {
+    fitAirForceFormPages(pdfDoc)
     return pdfDoc.save()
   }
 
@@ -964,5 +980,6 @@ export async function generateAirForceReportPdf(
     }
   }
 
+  fitAirForceFormPages(pdfDoc)
   return pdfDoc.save()
 }
