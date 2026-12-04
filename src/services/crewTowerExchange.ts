@@ -99,6 +99,8 @@ export type SortieReceiptRow = {
   id: string
   teamId: string
   crew: string
+  /** Name on the Who has reported line. An added aircraft is "Added KABQ", not the home field. */
+  lineName?: string
   number: number
   label: string
 }
@@ -207,6 +209,18 @@ export function sortCrewTowerDrafts<T extends CrewTowerDraft>(towers: T[], waypo
     .map((row) => row.tower)
 }
 
+/** Home crews keep the airport. The added aircraft keeps its own name, even when the home field is the same. */
+export function dispatchCrewName(team: DispatchPlanTeam): string {
+  const home = team.homeIdent?.trim() || ''
+  const label = (team.label ?? '').trim()
+  if (team.id === 'team4') {
+    if (label && home && label.toUpperCase() !== home.toUpperCase()) return label
+    if (label && !home) return label
+    return home ? `Added ${home.toUpperCase()}` : label || 'Added aircraft'
+  }
+  return home || label || team.id
+}
+
 function surveySorties(teams: DispatchPlanTeam[]): Array<DispatchPlanSortie & { team: DispatchPlanTeam }> {
   const rows: Array<DispatchPlanSortie & { team: DispatchPlanTeam }> = []
   for (const team of teams) {
@@ -250,8 +264,7 @@ export function fillDispatchTags(opts: {
     if (!letter) continue
     const matched = sorties.filter((sortie) => spanCovers(sortie, letters, letter))
     if (matched.length !== 1) continue
-    const team = matched[0].team.homeIdent?.trim() || matched[0].team.id
-    hits.push({ team, sortie: matched[0].number })
+    hits.push({ team: dispatchCrewName(matched[0].team), sortie: matched[0].number })
   }
   if (hits.length > 0) {
     const first = hits[0]
@@ -264,7 +277,7 @@ export function fillDispatchTags(opts: {
     const only = sorties[0]
     return {
       flightDate,
-      team: only.team.homeIdent?.trim() || only.team.id,
+      team: dispatchCrewName(only.team),
       sortie: only.number,
     }
   }
@@ -506,7 +519,8 @@ export function sortieReceiptStatus(
       if (file.sortie == null || !file.team) return false
       if (file.sortie !== sortie.number) return false
       const team = file.team.trim().toUpperCase()
-      return team === sortie.teamId.toUpperCase() || team === sortie.crew.trim().toUpperCase()
+      const name = (sortie.lineName || sortie.crew).trim().toUpperCase()
+      return team === name || team === sortie.teamId.toUpperCase()
     })
     return {
       id: sortie.id,
@@ -517,12 +531,13 @@ export function sortieReceiptStatus(
 }
 
 export function catalogReceiptRows(
-  catalog: Array<{ id: string; teamId: string; crew: string; number: number; label: string }>
+  catalog: Array<{ id: string; teamId: string; crew: string; lineName?: string; number: number; label: string }>
 ): SortieReceiptRow[] {
   return catalog.map((row) => ({
     id: row.id,
     teamId: row.teamId,
     crew: row.crew,
+    lineName: row.lineName,
     number: row.number,
     label: row.label,
   }))

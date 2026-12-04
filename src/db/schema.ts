@@ -107,8 +107,9 @@ export interface TowerReportRecord {
   sourceSortie?: number
 }
 
-/** One accepted crew-file upload. The export id is the key, so the same file cannot be applied twice. */
+/** One accepted crew-file upload. The same export can be on another mission. It cannot be applied twice to this one. */
 export interface CrewTowerImportRecord {
+  id: string
   exportId: string
   missionId: string
   missionNumber: string
@@ -220,6 +221,28 @@ export class HighTowersDB extends Dexie {
       offsetPlans: 'flightPlanId',
       teamPlans: 'flightPlanId',
       crewTowerImports: 'exportId, missionId',
+    })
+    // The first crew-file store used exportId as the key for the whole browser.
+    // Recreate it so the same practice file can be uploaded to a new mission.
+    const crewImportStores = {
+      airports: 'id',
+      waypoints: 'id, flightPlanId',
+      flightPlans: 'id',
+      towerLocations: 'id',
+      cameraData: 'id',
+      towerReports: 'id, missionId',
+      missions: 'id',
+      cachedServerContentPacks: 'id, cachedAt',
+      offsetPlans: 'flightPlanId',
+      teamPlans: 'flightPlanId',
+    }
+    this.version(6).stores({
+      ...crewImportStores,
+      crewTowerImports: null,
+    })
+    this.version(7).stores({
+      ...crewImportStores,
+      crewTowerImports: 'id, exportId, missionId',
     })
   }
 }

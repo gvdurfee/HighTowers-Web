@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/schema'
-import type { MissionRecord, WaypointRecord } from '@/db/schema'
+import type { CrewTowerImportRecord, MissionRecord, WaypointRecord } from '@/db/schema'
 import { generateId } from '@/utils/id'
 import {
   defaultTowerEntries,
@@ -164,7 +164,8 @@ export function ReportFormPage() {
   const [additionalNotes, setAdditionalNotes] = useState(ADDITIONAL_NOTES_DEFAULT)
   const [formTowers, setFormTowers] = useState<FormTower[]>([])
   const [formPage, setFormPage] = useState(0)
-  const [uploadMessage, setUploadMessage] = useState<string | null>(null)
+  const [uploadNotice, setUploadNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  const [acceptedImports, setAcceptedImports] = useState<CrewTowerImportRecord[] | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [selectedFlightPlanToAssociate, setSelectedFlightPlanToAssociate] = useState<string | null>(null)
   const [showSaveConfirmation, setShowSaveConfirmation] = useState(false)
@@ -335,7 +336,8 @@ export function ReportFormPage() {
     setAdditionalNotes(ADDITIONAL_NOTES_DEFAULT)
     setFormTowers([])
     setFormPage(0)
-    setUploadMessage(null)
+    setUploadNotice(null)
+    setAcceptedImports(null)
   }
 
   const updateTowerEntry = (index: number, updates: Partial<TowerEntry>) => {
@@ -356,7 +358,13 @@ export function ReportFormPage() {
   const crewImports = useLiveQuery(async () => {
     if (!selectedMissionId) return []
     return db.crewTowerImports.where('missionId').equals(selectedMissionId).toArray()
-  }, [selectedMissionId, reloadKey])
+  }, [selectedMissionId])
+
+  useEffect(() => {
+    setAcceptedImports(null)
+  }, [selectedMissionId])
+
+  const crewImportsForReceipt = acceptedImports ?? crewImports
 
   const duplicateRows = useLiveQuery(async () => {
     if (!selectedMissionId) return []
@@ -383,8 +391,8 @@ export function ReportFormPage() {
   const receiptLines = useMemo(() => {
     if (!savedTeamPlan) return []
     const catalog = teamProgressCatalog({ plan: savedTeamPlan, points: [], legWidths: null })
-    return sortieReceiptStatus(catalogReceiptRows(catalog), crewImports ?? [])
-  }, [savedTeamPlan, crewImports])
+    return sortieReceiptStatus(catalogReceiptRows(catalog), crewImportsForReceipt ?? [])
+  }, [savedTeamPlan, crewImportsForReceipt])
 
   const formPages = formGroups(formTowers)
   const visiblePage = Math.min(formPage, Math.max(0, formPages.length - 1))
@@ -393,18 +401,18 @@ export function ReportFormPage() {
   const duplicatePairs = duplicateTowerPairs(duplicateRows ?? [])
 
   const uploadCrewFile = async (file: File) => {
-    setErrorMessage(null)
-    setUploadMessage(null)
+    setUploadNotice(null)
     if (!selectedMission) {
-      setErrorMessage('Select a mission before uploading a crew file.')
+      setUploadNotice({ tone: 'bad', text: 'Select a mission before uploading a crew file.' })
       return
     }
+    try {
     const parsed = parseCrewTowerFile(await file.text())
     if (!parsed.ok) {
-      setErrorMessage(parsed.message)
+      setUploadNotice({ tone: 'bad', text: parsed.message })
       return
     }
-    const known = await db.crewTowerImports.toArray()
+    const known = await db.crewTowerImports.where('missionId').equals(selectedMission.id).toArray()
     const review = reviewCrewUpload({
       file: parsed.file,
       missionNumber: selectedMission.missionNumber ?? missionNumber,
@@ -412,7 +420,7 @@ export function ReportFormPage() {
       knownExportIds: known.map((row) => row.exportId),
     })
     if (!review.ok) {
-      setErrorMessage(review.message)
+      setUploadNotice({ tone: 'bad', text: review.message })
       return
     }
     const waypoints = selectedMission.flightPlanId
@@ -463,6 +471,7 @@ export function ReportFormPage() {
         })
       }
       await db.crewTowerImports.add({
+        id: `${selectedMission.id}:${parsed.file.exportId}`,
         exportId: parsed.file.exportId,
         missionId: selectedMission.id,
         missionNumber: parsed.file.missionNumber,
@@ -475,11 +484,20 @@ export function ReportFormPage() {
         towerCount: parsed.file.towers.length,
       })
     })
-    setUploadMessage(
-      `Added ${parsed.file.towers.length} tower${parsed.file.towers.length === 1 ? '' : 's'}. The mission header was left as it is.`
-    )
+    const rows = await db.crewTowerImports.where('missionId').equals(selectedMission.id).toArray()
+    setAcceptedImports(rows)
+    setUploadNotice({
+      tone: 'ok',
+      text: `Added ${parsed.file.towers.length} tower${parsed.file.towers.length === 1 ? '' : 's'}. The mission header was left as it is.`,
+    })
     setReloadKey((value) => value + 1)
     await loadTowerEntries(selectedMission)
+    } catch (error) {
+      setUploadNotice({
+        tone: 'bad',
+        text: error instanceof Error ? error.message : 'The crew file could not be uploaded.',
+      })
+    }
   }
 
   const deleteReportedTower = async (reportId: string) => {
@@ -786,7 +804,14 @@ export function ReportFormPage() {
                 Uploads add towers. They do not replace towers already on this mission, and they do
                 not change the mission header, the flight plan, or the sortie mile-marks.
               </p>
-              {uploadMessage && <p className="text-sm text-green-700">{uploadMessage}</p>}
+              {uploadNotice && (
+                <p
+                  role="status"
+                  className={`text-sm font-medium ${uploadNotice.tone === 'ok' ? 'text-green-700' : 'text-red-700'}`}
+                >
+                  {uploadNotice.text}
+                </p>
+              )}
             </div>
           )}
 

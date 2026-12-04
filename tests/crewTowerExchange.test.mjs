@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { teamProgressCatalog } from '../src/services/teamPlanRecord.ts'
 import {
   appendCrewTowers,
   buildCrewTowerFile,
   calendarDate,
+  catalogReceiptRows,
   duplicateTowerPairs,
   fillDispatchTags,
   formGroupLabel,
@@ -103,6 +105,43 @@ describe('crew tower file', () => {
     })
     expect(tags.team).toBeUndefined()
     expect(tags.sortie).toBeUndefined()
+  })
+
+  it('tags the added aircraft as Added KABQ on sortie 1', () => {
+    const addedTeams = [
+      {
+        id: 'team2',
+        label: 'KABQ',
+        homeIdent: 'KABQ',
+        sorties: [sortie(1, 'A', 'C')],
+      },
+      {
+        id: 'team4',
+        label: 'KABQ',
+        homeIdent: 'KABQ',
+        sorties: [sortie(1, 'D', 'D')],
+      },
+    ]
+    const file = buildCrewTowerFile({
+      exportId: 'added-prac-file-01',
+      missionNumber: 'VR114-TEST',
+      mtrRoute: 'VR114',
+      missionDate: '2026-06-03T18:00:00.000Z',
+      fileDate: '2026-06-04',
+      waypoints,
+      teams: addedTeams,
+      towers: [tower({ waypointName: 'VR114-D', nearestWaypointId: 'd', latitude: 35.53, longitude: -103.94 })],
+    })
+    expect(file.team).toBe('Added KABQ')
+    expect(file.sortie).toBe(1)
+    expect(`${file.team} sortie ${file.sortie}`).toBe('Added KABQ sortie 1')
+    const homeOnly = fillDispatchTags({
+      teams: [teams[0]],
+      waypoints,
+      towers: [tower({ waypointName: 'VR114-B' })],
+    })
+    expect(homeOnly.team).toBe('KABQ')
+    expect(homeOnly.sortie).toBe(1)
   })
 
   it('uses the only survey sortie when a tower has no waypoint', () => {
@@ -273,5 +312,81 @@ describe('crew tower file', () => {
     expect(progress).toEqual({ 'team1:1': { status: 'not-started' } })
     const unmarked = sortieReceiptStatus(catalog, [{ team: 'KABQ' }])
     expect(unmarked.every((row) => row.status === 'not received')).toBe(true)
+  })
+
+  it('updates who has reported after each accepted file and does not mark Added KABQ from the home file', () => {
+    const airport = { identifier: 'KABQ', name: 'ABQ', latitude: 35, longitude: -106 }
+    const packed = (number, fromPt, toPt) => ({
+      number,
+      side: 'inner',
+      surveySide: 'left',
+      offsetsNm: [2.5],
+      fromPt,
+      toPt,
+      departureIdent: 'KABQ',
+      landingIdent: 'KABQ',
+      distanceNm: 10,
+      returnHomeOnly: false,
+      startAt: fromPt,
+    })
+    const plan = {
+      flightPlanId: 'fp',
+      savedAt: '2026-06-01T00:00:00.000Z',
+      teams: [
+        {
+          id: 'team2',
+          label: 'KABQ',
+          departure: airport,
+          landing: null,
+          segmentFrom: 'A',
+          segmentTo: 'C',
+          startPoint: null,
+          sorties: [],
+          packedSorties: [packed(1, 'A', 'B'), packed(2, 'B', 'C')],
+        },
+        {
+          id: 'team4',
+          label: 'KABQ',
+          departure: airport,
+          landing: airport,
+          segmentFrom: 'C',
+          segmentTo: 'D',
+          startPoint: null,
+          sorties: [],
+          packedSorties: [packed(1, 'C', 'D')],
+        },
+      ],
+    }
+    const linesFor = (files) =>
+      sortieReceiptStatus(catalogReceiptRows(teamProgressCatalog({ plan, points: [], legWidths: null })), files)
+    const none = linesFor([])
+    expect(none.map((row) => row.label)).toEqual(['KABQ sortie 1', 'KABQ sortie 2', 'Added KABQ sortie 1'])
+    expect(none.every((row) => row.status === 'not received')).toBe(true)
+    const home = linesFor([{ team: 'KABQ', sortie: 1 }])
+    expect(home.find((row) => row.label === 'KABQ sortie 1')?.status).toBe('file received')
+    expect(home.find((row) => row.label === 'Added KABQ sortie 1')?.status).toBe('not received')
+    expect(home.filter((row) => row.status === 'file received')).toHaveLength(1)
+    const both = linesFor([
+      { team: 'KABQ', sortie: 1 },
+      { team: 'Added KABQ', sortie: 1 },
+    ])
+    expect(both.find((row) => row.label === 'Added KABQ sortie 1')?.status).toBe('file received')
+    expect(both.find((row) => row.label === 'KABQ sortie 2')?.status).toBe('not received')
+  })
+
+  it('shows the accepted or rejected crew-file message under Choose File', () => {
+    const source = readFileSync(new URL('../src/pages/ReportFormPage.tsx', import.meta.url), 'utf8')
+    const upload = source.indexOf('aria-label="Upload crew tower file"')
+    const notice = source.indexOf('uploadNotice.text')
+    const who = source.indexOf('Who has reported')
+    const generate = source.indexOf('Generate PDF Report')
+    const refreshed = source.indexOf('setAcceptedImports(rows)')
+    const accepted = source.indexOf('The mission header was left as it is.')
+    expect(upload).toBeGreaterThan(-1)
+    expect(notice).toBeGreaterThan(upload)
+    expect(notice).toBeLessThan(who)
+    expect(source.slice(generate).includes('uploadNotice')).toBe(false)
+    expect(refreshed).toBeGreaterThan(-1)
+    expect(refreshed).toBeLessThan(accepted)
   })
 })

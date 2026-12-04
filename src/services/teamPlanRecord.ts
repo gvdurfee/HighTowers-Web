@@ -1194,7 +1194,7 @@ export function teamProgressCatalog(opts: {
     for (const sortie of team.packedSorties ?? []) {
       if (sortie.returnHomeOnly || sortie.offsetsNm.length === 0) continue
       const id = sortieProgressId(team.id, sortie.number)
-      const label = `${crew} sortie ${sortie.number}`
+      const label = `${lineName} sortie ${sortie.number}`
       if (!opts.legWidths || !sortie.side) {
         rows.push({ id, teamId: team.id, number: sortie.number, crew, lineName, label, stops: [], waypointKey: '' })
         continue

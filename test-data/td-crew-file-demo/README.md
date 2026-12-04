@@ -10,7 +10,7 @@ The four files are:
 
 - `CrewTowers_VR114-TEST_VR114_kskx-pra.json` — KSKX, sortie 1, 2 towers (120 ft and 145 ft)
 - `CrewTowers_VR114-TEST_VR114_kabq-pra.json` — KABQ, sortie 1, 2 towers (190 ft and 210 ft)
-- `CrewTowers_VR114-TEST_VR114_added-pr.json` — Added KABQ, tagged KABQ sortie 2, 1 tower (188 ft)
+- `CrewTowers_VR114-TEST_VR114_added-pr.json` — Added KABQ, sortie 1, 1 tower (188 ft)
 - `CrewTowers_VR114-TEST_VR114_klru-pra.json` — KLRU, sortie 1, 3 towers (132 ft, 160 ft, and 175 ft)
 
 That is 8 towers. The 190 ft tower and the 188 ft tower are about 20 meters apart, in two different crew files, so the duplicate check can see them.
@@ -20,29 +20,31 @@ The photos in `photos/` match those eight towers. Each picture says PRACTICE DAT
 ## Before you upload
 
 1. Open the app and go to Air Force Report Form.
-2. Select a mission, or create one and name it PRACTICE VR114.
-3. Fill the header. Set the mission number to `VR114-TEST`. Set the route to `VR114`. Set a date. Fill the other required header fields.
-4. Press Save on that form.
-5. If you want the Who has reported list, this mission must use the saved VR114 TEST flight plan from Team Dispatch. Associate that flight plan with this mission. The list only marks a sortie when the saved plan has that home field and that sortie number.
+2. If this browser already accepted these practice files, delete that practice mission's towers or start a new practice mission first. The old export ids are already stored, so the same files are rejected until you do. Reloading this update clears those stored ids. The towers already on the form stay, so delete them before you upload again or you will have two of each.
+3. Select a mission, or create one.
+4. Set Mission Number VR114-TEST and MTR Route VR114 and click Save Mission Changes before uploading. Set a date too. The upload checks the saved header, not unsaved text in the boxes.
+5. If you want the Who has reported list, this mission must use the saved VR114 TEST flight plan from Team Dispatch. Associate that flight plan with this mission. The added aircraft line reads Added KABQ, not a second KABQ.
 
 ## Upload the crew files
 
 Upload one JSON file at a time. Use the crew-file control on the Air Force Report Form. Do not upload the JPEG photos here.
 
-1. Upload `CrewTowers_VR114-TEST_VR114_kskx-pra.json`. The page should say the file was added. Tower count is 2.
-2. Upload `CrewTowers_VR114-TEST_VR114_kabq-pra.json`. Tower count is 4.
-3. Upload `CrewTowers_VR114-TEST_VR114_added-pr.json`. Tower count is 5. A pair appears under Possible duplicate towers: the 190 ft KABQ tower and the 188 ft Added KABQ tower. Leave both in place for this practice run.
-4. Upload `CrewTowers_VR114-TEST_VR114_klru-pra.json`. Tower count is 8.
-5. Upload `kabq-pra` again. The page should reject it because that export was already uploaded.
+The accepted or rejected message, with the reason, appears directly under Choose File.
 
-Who has reported, when the saved plan has these homes and sortie numbers:
+1. Upload `CrewTowers_VR114-TEST_VR114_kskx-pra.json`. The message under Choose File says the file was added. Tower count is 2. Who has reported marks KSKX sortie 1 as soon as this file is accepted.
+2. Upload `CrewTowers_VR114-TEST_VR114_kabq-pra.json`. Tower count is 4. KABQ sortie 1 changes to file received. Added KABQ stays not received.
+3. Upload `CrewTowers_VR114-TEST_VR114_added-pr.json`. Tower count is 5. Added KABQ sortie 1 changes to file received. A pair appears under Possible duplicate towers: the 190 ft KABQ tower and the 188 ft tower. The added card says Added KABQ sortie 1. Leave both in place for this practice run.
+4. Upload `CrewTowers_VR114-TEST_VR114_klru-pra.json`. Tower count is 8. KLRU sortie 1 changes to file received.
+5. Upload `kabq-pra` again. The message under Choose File says this crew file was already uploaded.
+
+Who has reported, when the saved plan has these crews:
 
 - KSKX sortie 1: file received
 - KABQ sortie 1: file received
-- KABQ sortie 2: file received (this is the Added KABQ file; the export tag uses the home field KABQ)
+- Added KABQ sortie 1: file received
 - KLRU sortie 1: file received
 
-Any other sortie on the plan stays not received.
+KABQ sortie 2, KSKX sortie 2, and any other sortie stay not received. The home KABQ file does not mark the Added KABQ line.
 
 ## Forms
 
