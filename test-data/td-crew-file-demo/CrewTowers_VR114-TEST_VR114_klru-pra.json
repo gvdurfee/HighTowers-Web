@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "exportId": "klru-prac-file-01",
+  "missionNumber": "VR114-TEST",
+  "mtrRoute": "VR114",
+  "flightDate": "2026-06-03",
+  "fileDate": "2026-06-04",
+  "towers": [
+    {
+      "latitude": 34.84,
+      "longitude": -103.755,
+      "groundElevationFt": 4200,
+      "reportTime": "2026-06-03T18:10:00.000Z",
+      "noImageGps": false,
+      "towerNotVisibleOnMap": false,
+      "estimatedHeightFt": 132,
+      "structureType": "Tower",
+      "lighting": "Red",
+      "notes": "PRACTICE DATA - NOT A REAL TOWER. Plan VR114 TEST. Homes KLRU, KABQ, KSKX, and Added KABQ. Refuel KTCC.",
+      "waypointName": "VR114-F",
+      "distanceNm": 1.1,
+      "bearingDeg": 50
+    },
+    {
+      "latitude": 34.81,
+      "longitude": -103.77,
+      "groundElevationFt": 4200,
+      "reportTime": "2026-06-03T18:40:00.000Z",
+      "noImageGps": false,
+      "towerNotVisibleOnMap": false,
+      "estimatedHeightFt": 160,
+      "structureType": "Tower",
+      "lighting": "Red",
+      "notes": "PRACTICE DATA - NOT A REAL TOWER. Plan VR114 TEST. Homes KLRU, KABQ, KSKX, and Added KABQ. Refuel KTCC.",
+      "waypointName": "VR114-F",
+      "distanceNm": 1.9,
+      "bearingDeg": 60
+    },
+    {
+      "latitude": 34.665,
+      "longitude": -103.79,
+      "groundElevationFt": 4200,
+      "reportTime": "2026-06-03T19:10:00.000Z",
+      "noImageGps": false,
+      "towerNotVisibleOnMap": false,
+      "estimatedHeightFt": 175,
+      "structureType": "Tower",
+      "lighting": "Red",
+      "notes": "PRACTICE DATA - NOT A REAL TOWER. Plan VR114 TEST. Homes KLRU, KABQ, KSKX, and Added KABQ. Refuel KTCC.",
+      "waypointName": "VR114-M1",
+      "distanceNm": 1,
+      "bearingDeg": 70
+    }
+  ],
+  "team": "KLRU",
+  "sortie": 1
+}

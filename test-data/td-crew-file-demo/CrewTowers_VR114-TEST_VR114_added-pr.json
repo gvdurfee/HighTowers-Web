@@ -1,0 +1,27 @@
+{
+  "formatVersion": 1,
+  "exportId": "added-prac-file-01",
+  "missionNumber": "VR114-TEST",
+  "mtrRoute": "VR114",
+  "flightDate": "2026-06-03",
+  "fileDate": "2026-06-04",
+  "towers": [
+    {
+      "latitude": 35.59018,
+      "longitude": -103.64,
+      "groundElevationFt": 4200,
+      "reportTime": "2026-06-03T17:10:00.000Z",
+      "noImageGps": false,
+      "towerNotVisibleOnMap": false,
+      "estimatedHeightFt": 188,
+      "structureType": "Tower",
+      "lighting": "Red",
+      "notes": "PRACTICE DATA - NOT A REAL TOWER. Plan VR114 TEST. Homes KLRU, KABQ, KSKX, and Added KABQ. Refuel KTCC.",
+      "waypointName": "VR114-D",
+      "distanceNm": 12.4,
+      "bearingDeg": 280
+    }
+  ],
+  "team": "KABQ",
+  "sortie": 2
+}
