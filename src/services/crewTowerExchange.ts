@@ -542,6 +542,14 @@ export function towersWithinDuplicateRange(
   return metersBetweenTowers(a, b) <= DUPLICATE_TOWER_METERS
 }
 
+/** True when Save Tower should warn: an existing tower on this mission is within 30 m. */
+export function saveNearExistingTower(
+  point: { latitude: number; longitude: number },
+  existing: Array<{ latitude: number; longitude: number }>
+): boolean {
+  return existing.some((tower) => towersWithinDuplicateRange(point, tower))
+}
+
 export function duplicateTowerPairs<T extends { id: string; latitude: number; longitude: number }>(towers: T[]): Array<[T, T]> {
   const pairs: Array<[T, T]> = []
   for (let left = 0; left < towers.length; left += 1) {

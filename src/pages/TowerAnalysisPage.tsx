@@ -11,6 +11,7 @@ import {
   dispatchTeamsFromPlan,
   downloadTextFile,
   prefillCrewFromFlightPlanName,
+  saveNearExistingTower,
   sortCrewTowerDrafts,
   type CrewTowerDraft,
   type CrewTowerWaypoint,
@@ -18,7 +19,7 @@ import {
 import { buildCompressedTowerPhotoPdf, downloadPdfFile, towerPhotoFileName } from '@/services/towerPhotoPdf'
 import { nearestWaypointInfo } from '@/utils/towerWaypointGeometry'
 import { getSensorHeight } from '@/utils/cameraMetadata'
-import { calculateTowerHeight } from '@/utils/heightCalculation'
+import { calculateTowerHeight, cameraAltitudeForTower } from '@/utils/heightCalculation'
 import type { ImageMetadata } from '@/components/TowerImagePicker'
 import { TowerImagePicker } from '@/components/TowerImagePicker'
 import { SurveyMapModal, type SurveyMapRecordOptions } from '@/components/SurveyMapModal'
@@ -80,6 +81,7 @@ export function TowerAnalysisPage() {
   /** True only after user taps Record Location on the map (required before Save Tower). */
   const [mapLocationRecorded, setMapLocationRecorded] = useState(false)
   const [crewChoice, setCrewChoice] = useState<{ team: string; sortie: string } | null>(null)
+  const [duplicateWarning, setDuplicateWarning] = useState(false)
   const [bannerMessage, setBannerMessage] = useState<string | null>(null)
   const [bannerSuccess, setBannerSuccess] = useState(true)
   const [showHelp, setShowHelp] = useState(false)
@@ -106,9 +108,7 @@ export function TowerAnalysisPage() {
   const cameraAltitude = (() => {
     const override = (window as unknown as { __htCameraAltitudeFt?: number }).__htCameraAltitudeFt
     if (typeof override === 'number' && override > 0) return override
-    const exif = imageMeta?.altitudeFt
-    if (exif != null && exif > groundElevation) return exif
-    return groundElevation + 1000
+    return cameraAltitudeForTower(imageMeta?.altitudeFt, groundElevation)
   })()
 
   const recalc = useCallback(() => {
@@ -202,9 +202,10 @@ export function TowerAnalysisPage() {
     setHasLocationData(false)
     setSurveyTowerNotVisibleOnMap(false)
     setMapLocationRecorded(false)
+    setDuplicateWarning(false)
   }
 
-  const saveTower = async () => {
+  const saveTower = async (force = false) => {
     if (!selectedImage) {
       setBannerMessage('No image selected')
       setBannerSuccess(false)
@@ -235,6 +236,19 @@ export function TowerAnalysisPage() {
       setTimeout(() => setBannerMessage(null), 3000)
       return
     }
+
+    if (!force) {
+      const reports = await db.towerReports.where('missionId').equals(activeMission.id).toArray()
+      const locations = await Promise.all(reports.map((report) => db.towerLocations.get(report.towerLocationId)))
+      const saved = locations.flatMap((loc) =>
+        loc ? [{ latitude: loc.latitude, longitude: loc.longitude }] : []
+      )
+      if (saveNearExistingTower({ latitude: towerLat, longitude: towerLon }, saved)) {
+        setDuplicateWarning(true)
+        return
+      }
+    }
+    setDuplicateWarning(false)
 
     try {
       const towerLocId = generateId()
@@ -548,7 +562,7 @@ export function TowerAnalysisPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={saveTower}
+                  onClick={() => saveTower()}
                   disabled={
                     estimatedHeight <= 0 ||
                     !hasLocationData ||
@@ -558,6 +572,27 @@ export function TowerAnalysisPage() {
                 >
                   Save Tower
                 </button>
+                {duplicateWarning && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-gray-800 space-y-2">
+                    <p>A tower already saved on this mission is within 30 meters of this one.</p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => saveTower(true)}
+                        className="flex-1 py-1.5 bg-cap-ultramarine text-white rounded-lg font-medium"
+                      >
+                        Save anyway
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDuplicateWarning(false)}
+                        className="flex-1 py-1.5 border border-gray-300 rounded-lg bg-white"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={exportCrewFile}

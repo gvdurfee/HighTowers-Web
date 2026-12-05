@@ -2,6 +2,29 @@
  * Tower height calculation - ported from HighTowers-2025 TowerAnalysisView.calculateHeight
  */
 
+/**
+ * A photo's GPS altitude can sit a few hundred feet under the terrain model
+ * (GPS error plus the terrain grid). Inside this band the camera is at the ground.
+ * Farther below is not a usable altitude, so the old 1,000 ft assumption remains.
+ */
+export const PHOTO_ALTITUDE_BELOW_TERRAIN_FT = 300
+
+/** Camera altitude for the height formula. Terrain elevation stays the MSL value. */
+export function cameraAltitudeForTower(
+  photoAltitudeFt: number | undefined | null,
+  terrainElevationFt: number
+): number {
+  const fallback = terrainElevationFt + 1000
+  if (photoAltitudeFt == null || !Number.isFinite(photoAltitudeFt) || photoAltitudeFt <= 0) {
+    return fallback
+  }
+  if (!Number.isFinite(terrainElevationFt)) return photoAltitudeFt
+  if (photoAltitudeFt + PHOTO_ALTITUDE_BELOW_TERRAIN_FT >= terrainElevationFt) {
+    return Math.max(photoAltitudeFt, terrainElevationFt)
+  }
+  return fallback
+}
+
 export interface HeightCalcInput {
   topSliderValue: number
   bottomSliderValue: number
@@ -69,7 +92,11 @@ export function calculateTowerHeight(input: HeightCalcInput): number {
   const cameraToTargetDistance = Math.max(100, haversineFt(cameraLat, cameraLon, towerLat, towerLon))
   let cameraAltitudeAboveBase = cameraAltitudeFt - groundElevationFt
   if (cameraAltitudeAboveBase <= 0) {
-    cameraAltitudeAboveBase = 1000
+    if (cameraAltitudeAboveBase < -PHOTO_ALTITUDE_BELOW_TERRAIN_FT) {
+      cameraAltitudeAboveBase = 1000
+    } else {
+      return 0
+    }
   }
   const baseAngleRAD = Math.atan(cameraAltitudeAboveBase / cameraToTargetDistance)
   const tiltAngle = Math.PI / 2 - baseAngleRAD - beta1
