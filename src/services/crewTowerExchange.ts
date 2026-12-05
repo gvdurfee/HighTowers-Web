@@ -108,7 +108,15 @@ export type SortieReceiptRow = {
 export type SortieReceipt = {
   id: string
   label: string
-  status: 'file received' | 'not received'
+  team: string
+  sortie: number
+  status: 'file received' | 'not received' | 'reported (no towers)'
+}
+
+/** Dispatcher mark that a sortie flew and found no towers. Stored on the mission. */
+export type NoTowerMark = {
+  team: string
+  sortie: number
 }
 
 type WaypointHit = {
@@ -354,6 +362,59 @@ export function buildCrewTowerFile(opts: {
   return file
 }
 
+/**
+ * Use a crew's chosen team and sortie only when the file has no automatic tag.
+ * A saved plan that resolves to one sortie keeps that tag.
+ */
+export function crewFileWithChoice(
+  file: CrewTowerFile,
+  choice: { team: string; sortie: number } | null
+): CrewTowerFile {
+  if (file.team && file.sortie != null) return file
+  const team = choice?.team.trim() ?? ''
+  if (!team || choice == null || !Number.isInteger(choice.sortie) || choice.sortie < 1) return file
+  return { ...file, team, sortie: choice.sortie }
+}
+
+/**
+ * Read team and sortie from a flight-plan file name. Does not read the file.
+ * `VR114_KABQ_CC_S1.fpl` is KABQ sortie 1. `VR114_ADDEDKABQ_DD_S1.fpl` is Added KABQ sortie 1.
+ */
+export function prefillCrewFromFlightPlanName(filename: string): { team: string; sortie: number } | null {
+  const base = filename.split(/[/\\]/).pop() ?? filename
+  const match = base.match(/^[^_]+_([A-Za-z0-9]+)_([A-Za-z0-9]+)_S(\d+)(?:_\d+)?\.fpl$/i)
+  if (!match) return null
+  const sortie = Number(match[3])
+  if (!Number.isInteger(sortie) || sortie < 1) return null
+  const added = match[1].match(/^added([a-z0-9]+)$/i)
+  const team = added ? `Added ${added[1].toUpperCase()}` : match[1].toUpperCase()
+  return { team, sortie }
+}
+
+function sameCrewSortie(team: string, sortie: number, otherTeam: string, otherSortie: number): boolean {
+  return sortie === otherSortie && team.trim().toUpperCase() === otherTeam.trim().toUpperCase()
+}
+
+export function withNoTowerMark(marks: NoTowerMark[], team: string, sortie: number): NoTowerMark[] {
+  const name = team.trim()
+  if (!name || !Number.isInteger(sortie) || sortie < 1) return marks
+  return [...marks.filter((mark) => !sameCrewSortie(mark.team, mark.sortie, name, sortie)), { team: name, sortie }]
+}
+
+export function withoutNoTowerMark(marks: NoTowerMark[], team: string, sortie: number): NoTowerMark[] {
+  return marks.filter((mark) => !sameCrewSortie(mark.team, mark.sortie, team, sortie))
+}
+
+/** A later crew file for that team and sortie removes the no-towers mark. */
+export function clearNoTowerMarkForCrew(
+  marks: NoTowerMark[],
+  team: string | undefined,
+  sortie: number | undefined
+): NoTowerMark[] {
+  if (!team || sortie == null) return marks
+  return withoutNoTowerMark(marks, team, sortie)
+}
+
 export function crewFileName(file: CrewTowerFile): string {
   const mission = file.missionNumber.replace(/[^\w.-]+/g, '') || 'mission'
   const route = file.mtrRoute.replace(/[^\w.-]+/g, '') || 'route'
@@ -510,22 +571,34 @@ export function formGroupLabel(index: number, groupCount: number, towerCount: nu
   return `Form ${index + 1} of ${groupCount} (towers ${start}–${end})`
 }
 
+function crewMatchesSortie(
+  sortie: SortieReceiptRow,
+  team: string | undefined,
+  number: number | undefined
+): boolean {
+  if (number == null || !team) return false
+  if (number !== sortie.number) return false
+  const reported = team.trim().toUpperCase()
+  const name = (sortie.lineName || sortie.crew).trim().toUpperCase()
+  return reported === name || reported === sortie.teamId.toUpperCase()
+}
+
 export function sortieReceiptStatus(
   sorties: SortieReceiptRow[],
-  files: Array<{ team?: string; sortie?: number }>
+  files: Array<{ team?: string; sortie?: number }>,
+  noTowerMarks: NoTowerMark[] = []
 ): SortieReceipt[] {
   return sorties.map((sortie) => {
-    const received = files.some((file) => {
-      if (file.sortie == null || !file.team) return false
-      if (file.sortie !== sortie.number) return false
-      const team = file.team.trim().toUpperCase()
-      const name = (sortie.lineName || sortie.crew).trim().toUpperCase()
-      return team === name || team === sortie.teamId.toUpperCase()
-    })
+    const team = (sortie.lineName || sortie.crew).trim()
+    const received = files.some((file) => crewMatchesSortie(sortie, file.team, file.sortie))
+    const noTowers =
+      !received && noTowerMarks.some((mark) => crewMatchesSortie(sortie, mark.team, mark.sortie))
     return {
       id: sortie.id,
       label: sortie.label,
-      status: received ? 'file received' : 'not received',
+      team,
+      sortie: sortie.number,
+      status: received ? 'file received' : noTowers ? 'reported (no towers)' : 'not received',
     }
   })
 }

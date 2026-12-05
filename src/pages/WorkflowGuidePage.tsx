@@ -52,7 +52,7 @@ export function WorkflowGuidePage() {
           <p className="text-sm text-gray-600 max-w-2xl mx-auto mt-2">
             Wing coordinators: open <strong>Team Dispatch</strong> under Mission Planning to load the
             published MTR, staff teams, and email each sortie <code className="text-xs bg-gray-100 px-0.5 rounded">.fpl</code> to
-            that aircraft&apos;s Mission Pilot.
+            that aircraft&apos;s Mission Pilot. Aircrew: Email the crew file (JavaScript Object Notation, .json) and each tower photo PDF (Portable Document Format) to your Dispatcher. If you found no towers, email the Dispatcher to say so. Don&apos;t send the Air Force report PDF.
           </p>
         </header>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-start">

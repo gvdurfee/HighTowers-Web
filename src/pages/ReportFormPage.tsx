@@ -20,9 +20,12 @@ import {
   formGroupLabel,
   formGroups,
   NEW_MEXICO_WING,
+  clearNoTowerMarkForCrew,
   parseCrewTowerFile,
   reviewCrewUpload,
   sortieReceiptStatus,
+  withNoTowerMark,
+  withoutNoTowerMark,
   sortCrewTowerDrafts,
   TOWERS_PER_AIR_FORCE_FORM,
 } from '@/services/crewTowerExchange'
@@ -391,8 +394,12 @@ export function ReportFormPage() {
   const receiptLines = useMemo(() => {
     if (!savedTeamPlan) return []
     const catalog = teamProgressCatalog({ plan: savedTeamPlan, points: [], legWidths: null })
-    return sortieReceiptStatus(catalogReceiptRows(catalog), crewImportsForReceipt ?? [])
-  }, [savedTeamPlan, crewImportsForReceipt])
+    return sortieReceiptStatus(
+      catalogReceiptRows(catalog),
+      crewImportsForReceipt ?? [],
+      selectedMission?.noTowerMarks ?? []
+    )
+  }, [savedTeamPlan, crewImportsForReceipt, selectedMission?.noTowerMarks])
 
   const formPages = formGroups(formTowers)
   const visiblePage = Math.min(formPage, Math.max(0, formPages.length - 1))
@@ -485,6 +492,14 @@ export function ReportFormPage() {
       })
     })
     const rows = await db.crewTowerImports.where('missionId').equals(selectedMission.id).toArray()
+    const noTowerMarks = clearNoTowerMarkForCrew(
+      selectedMission.noTowerMarks ?? [],
+      parsed.file.team,
+      parsed.file.sortie
+    )
+    if (noTowerMarks.length !== (selectedMission.noTowerMarks ?? []).length) {
+      await db.missions.update(selectedMission.id, { noTowerMarks })
+    }
     setAcceptedImports(rows)
     setUploadNotice({
       tone: 'ok',
@@ -498,6 +513,13 @@ export function ReportFormPage() {
         text: error instanceof Error ? error.message : 'The crew file could not be uploaded.',
       })
     }
+  }
+
+  const setNoTowerMark = async (team: string, sortie: number, marked: boolean) => {
+    if (!selectedMission) return
+    const current = selectedMission.noTowerMarks ?? []
+    const noTowerMarks = marked ? withNoTowerMark(current, team, sortie) : withoutNoTowerMark(current, team, sortie)
+    await db.missions.update(selectedMission.id, { noTowerMarks })
   }
 
   const deleteReportedTower = async (reportId: string) => {
@@ -820,8 +842,28 @@ export function ReportFormPage() {
               <h3 className="text-sm font-semibold text-gray-900 mb-2">Who has reported</h3>
               <ul className="text-sm text-gray-700 space-y-1">
                 {receiptLines.map((row) => (
-                  <li key={row.id}>
-                    {row.label}: {row.status}
+                  <li key={row.id} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      {row.label}: {row.status}
+                    </span>
+                    {row.status === 'not received' && (
+                      <button
+                        type="button"
+                        onClick={() => void setNoTowerMark(row.team, row.sortie, true)}
+                        className="px-2 py-0.5 border border-gray-300 rounded-lg hover:bg-gray-50"
+                      >
+                        No towers found
+                      </button>
+                    )}
+                    {row.status === 'reported (no towers)' && (
+                      <button
+                        type="button"
+                        onClick={() => void setNoTowerMark(row.team, row.sortie, false)}
+                        className="px-2 py-0.5 border border-gray-300 rounded-lg hover:bg-gray-50"
+                      >
+                        Undo
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

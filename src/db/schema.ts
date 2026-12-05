@@ -136,6 +136,8 @@ export interface MissionRecord {
   email?: string
   notes?: string
   isCompleted: boolean
+  /** Sorties the Dispatcher marked as flown with no towers. Kept on the mission across reloads. */
+  noTowerMarks?: Array<{ team: string; sortie: number }>
 }
 
 /** Cached server Content Pack list row for offline reference (optional). */

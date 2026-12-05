@@ -7,8 +7,10 @@ import { apiService } from '@/services/api'
 import {
   buildCrewTowerFile,
   crewFileName,
+  crewFileWithChoice,
   dispatchTeamsFromPlan,
   downloadTextFile,
+  prefillCrewFromFlightPlanName,
   sortCrewTowerDrafts,
   type CrewTowerDraft,
   type CrewTowerWaypoint,
@@ -77,6 +79,7 @@ export function TowerAnalysisPage() {
   const [surveyTowerNotVisibleOnMap, setSurveyTowerNotVisibleOnMap] = useState(false)
   /** True only after user taps Record Location on the map (required before Save Tower). */
   const [mapLocationRecorded, setMapLocationRecorded] = useState(false)
+  const [crewChoice, setCrewChoice] = useState<{ team: string; sortie: string } | null>(null)
   const [bannerMessage, setBannerMessage] = useState<string | null>(null)
   const [bannerSuccess, setBannerSuccess] = useState(true)
   const [showHelp, setShowHelp] = useState(false)
@@ -361,7 +364,7 @@ export function TowerAnalysisPage() {
       return [draft]
     })
     const sorted = sortCrewTowerDrafts(drafts, waypoints)
-    const file = buildCrewTowerFile({
+    const built = buildCrewTowerFile({
       exportId: generateId(),
       missionNumber: activeMission.missionNumber ?? '',
       mtrRoute: activeMission.mtrRoute ?? '',
@@ -370,6 +373,19 @@ export function TowerAnalysisPage() {
       teams: dispatchTeamsFromPlan(teamPlan),
       towers: sorted,
     })
+    const sortieNumber = Number(crewChoice?.sortie)
+    const choice =
+      crewChoice && crewChoice.team.trim() && Number.isInteger(sortieNumber) && sortieNumber >= 1
+        ? { team: crewChoice.team, sortie: sortieNumber }
+        : null
+    const file = crewFileWithChoice(built, choice)
+    if (!file.team || file.sortie == null) {
+      setCrewChoice((current) => current ?? { team: '', sortie: '' })
+      setBannerMessage('Choose the team and sortie for this crew file, then export again.')
+      setBannerSuccess(false)
+      setTimeout(() => setBannerMessage(null), 4000)
+      return
+    }
     downloadTextFile(crewFileName(file), JSON.stringify(file, null, 2))
     let photos = 0
     let photoFailed = false
@@ -550,6 +566,51 @@ export function TowerAnalysisPage() {
                 >
                   Export crew file
                 </button>
+                <p className="text-xs text-gray-600">
+                  Email the crew file (JavaScript Object Notation, .json) and each tower photo PDF
+                  (Portable Document Format) to your Dispatcher. If you found no towers, email the
+                  Dispatcher to say so. Don&apos;t send the Air Force report PDF.
+                </p>
+                {crewChoice && (
+                  <div className="space-y-2 text-sm">
+                    <label className="block">
+                      Team
+                      <input
+                        value={crewChoice.team}
+                        onChange={(event) => setCrewChoice({ ...crewChoice, team: event.target.value })}
+                        aria-label="Crew team"
+                        className="mt-1 w-full px-2 py-1 border border-gray-300 rounded-lg"
+                      />
+                    </label>
+                    <label className="block">
+                      Sortie
+                      <input
+                        value={crewChoice.sortie}
+                        onChange={(event) => setCrewChoice({ ...crewChoice, sortie: event.target.value })}
+                        inputMode="numeric"
+                        aria-label="Crew sortie"
+                        className="mt-1 w-full px-2 py-1 border border-gray-300 rounded-lg"
+                      />
+                    </label>
+                    <label className="block text-xs text-gray-600">
+                      Flight plan file name
+                      <input
+                        type="file"
+                        accept=".fpl"
+                        aria-label="Flight plan file name"
+                        className="mt-1 block w-full"
+                        onChange={(event) => {
+                          const name = event.target.files?.[0]?.name
+                          event.target.value = ''
+                          if (!name) return
+                          const prefill = prefillCrewFromFlightPlanName(name)
+                          if (!prefill) return
+                          setCrewChoice({ team: prefill.team, sortie: String(prefill.sortie) })
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
               </div>
             </>
           )}
