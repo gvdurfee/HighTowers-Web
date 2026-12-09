@@ -19,7 +19,13 @@ vi.mock('../src/db/schema.ts', () => ({
   },
 }))
 
-import { OffsetRoutePanel, legWidthFromEntry } from '../src/components/OffsetRoutePanel.tsx'
+import {
+  BLANK_TRACK_OFFSET_MESSAGE,
+  OffsetRoutePanel,
+  legWidthFromEntry,
+  singleAircrewBlankTrackOffset,
+  singleAircrewTrackOffsetsNumeric,
+} from '../src/components/OffsetRoutePanel.tsx'
 import { buildOffsetRoutes } from '../shared/survey-planning/offsetRoutePlan.js'
 import { SINGLE_AIRCREW_TRACK_LINE, visibleOffsetFlags } from '../src/services/singleAircrewMap.ts'
 
@@ -62,6 +68,24 @@ describe('single-aircrew track offset', () => {
       trackLeftNm: null,
       trackRightNm: null,
     })
+  })
+
+  it('asks for a width when a single-aircrew track box is blank', () => {
+    const blank = [
+      { left: '', right: '' },
+      { left: '2.5', right: '' },
+    ]
+    expect(singleAircrewBlankTrackOffset(true, true, blank.length, blank)).toBe(true)
+    expect(BLANK_TRACK_OFFSET_MESSAGE).toBe('Enter a width for every leg')
+    const ready = [
+      { left: '2.5', right: '2.5' },
+      { left: '0', right: '3' },
+    ]
+    expect(singleAircrewBlankTrackOffset(true, true, ready.length, ready)).toBe(false)
+    expect(singleAircrewTrackOffsetsNumeric(ready.length, ready)).toBe(true)
+    expect(singleAircrewBlankTrackOffset(true, false, blank.length, blank)).toBe(false)
+    expect(singleAircrewBlankTrackOffset(false, true, blank.length, blank)).toBe(false)
+    expect(singleAircrewTrackOffsetsNumeric(blank.length, blank)).toBe(false)
   })
 
   it('hides corridor warnings and keeps a corner that does not join cleanly', () => {
@@ -153,6 +177,8 @@ describe('single-aircrew offset panel', () => {
     })
     await settle()
     const text = view.host.textContent
+    expect(text).toContain('Enter a width for every leg')
+    expect(text).not.toContain('Save the offset plan in Map View before downloading')
     expect(text).not.toContain('SR routes have no FAA corridor width')
     expect(text).not.toContain('Apply corridor to every segment')
     expect(text).not.toContain('Left NM for every segment')
@@ -177,6 +203,8 @@ describe('single-aircrew offset panel', () => {
       apply.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     await settle()
+    expect(view.host.textContent).not.toContain('Enter a width for every leg')
+    expect(view.host.textContent).toContain('Save the offset plan in Map View before downloading')
     const save = [...view.host.querySelectorAll('button')].find((button) => button.textContent === 'Save')
     expect(save.disabled).toBe(false)
     act(() => {
@@ -209,6 +237,8 @@ describe('single-aircrew offset panel', () => {
       savedTeamPlan: null,
     })
     await settle()
+    expect(coordinator.host.textContent).toContain('Save the offset plan in Map View before downloading')
+    expect(coordinator.host.textContent).not.toContain('Enter a width for every leg')
     expect(coordinator.host.textContent).toContain('SR routes have no FAA corridor width')
     expect(coordinator.host.textContent).toContain('Apply corridor to every segment')
     expect(coordinator.host.textContent).toContain('Corridor left NM')

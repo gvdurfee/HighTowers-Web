@@ -191,6 +191,35 @@ export function legWidthFromEntry(
   return { leftNm, rightNm, trackLeftNm, trackRightNm }
 }
 
+export const BLANK_TRACK_OFFSET_MESSAGE = 'Enter a width for every leg'
+
+/** Manual single-aircrew entry. A blank track box is a missing width. Published widths are not this case. */
+export function singleAircrewBlankTrackOffset(
+  singleAircrew: boolean,
+  manual: boolean,
+  legCount: number,
+  trackRows: Array<{ left: string; right: string } | undefined>
+): boolean {
+  if (!singleAircrew || !manual || legCount < 1) return false
+  return Array.from({ length: legCount }, (_, index) => {
+    const track = trackRows[index]
+    return (track?.left ?? '').trim() === '' || (track?.right ?? '').trim() === ''
+  }).some(Boolean)
+}
+
+export function singleAircrewTrackOffsetsNumeric(
+  legCount: number,
+  trackRows: Array<{ left: string; right: string } | undefined>
+): boolean {
+  if (legCount < 1) return false
+  return Array.from({ length: legCount }, (_, index) => {
+    const track = trackRows[index]
+    const left = parseTrackField(track?.left ?? '')
+    const right = parseTrackField(track?.right ?? '')
+    return typeof left === 'number' && typeof right === 'number'
+  }).every(Boolean)
+}
+
 function blankRows(count: number): WidthRow[] {
   return Array.from({ length: count }, () => emptyRow())
 }
@@ -700,6 +729,16 @@ export function OffsetRoutePanel(props: {
     downloadSortieFpl(file.xml, file.filename)
   }
 
+  const manualSingleAircrew = singleAircrew && Boolean(manual) && !published
+  const blankTrackOffset = singleAircrewBlankTrackOffset(
+    singleAircrew,
+    manualSingleAircrew,
+    legCount,
+    trackRows
+  )
+  const quietSavePrompt =
+    manualSingleAircrew && !singleAircrewTrackOffsetsNumeric(legCount, trackRows)
+
   if (waypoints.length < 2) return null
 
   return (
@@ -897,6 +936,11 @@ export function OffsetRoutePanel(props: {
               ? SINGLE_AIRCREW_TRACK_LINE
               : 'Corridor half-width is the white edge on each side. Track offset is the yellow flown path. Leave track offset blank to keep the halfway path. A track offset equal to the corridor width is allowed. Corners can still fall outside the corridor.'}
           </p>
+          {blankTrackOffset && (
+            <p className="text-sm font-bold text-black bg-cap-yellow rounded px-2 py-1" role="status">
+              {BLANK_TRACK_OFFSET_MESSAGE}
+            </p>
+          )}
           <div className="max-h-36 overflow-auto border border-white/15 rounded-lg">
             <table className="w-full text-xs">
               <thead className="text-left text-white/70">
@@ -1172,7 +1216,13 @@ export function OffsetRoutePanel(props: {
               const enabled = Boolean(built) && sortieReady && !nameError && offsetExportReady
               const title = !sortieReady
                 ? missingSortieChoiceNotice()
-                : nameError ?? offsetExportHold ?? undefined
+                : nameError
+                  ? nameError
+                  : blankTrackOffset
+                    ? BLANK_TRACK_OFFSET_MESSAGE
+                    : quietSavePrompt
+                      ? trackError ?? undefined
+                      : offsetExportHold ?? undefined
               return (
                 <SortieFileButton
                   key={number}
@@ -1186,7 +1236,12 @@ export function OffsetRoutePanel(props: {
         {!singleAircrew && !built && rows.length > 0 && (
           <span className="text-xs text-cap-yellow">{downloadBlockReason(rows)}</span>
         )}
-        {!teamPlanDownload && offsetExportHold && (
+        {blankTrackOffset && (
+          <span className="text-sm font-bold text-black bg-cap-yellow rounded px-2 py-1" role="status">
+            {BLANK_TRACK_OFFSET_MESSAGE}
+          </span>
+        )}
+        {!teamPlanDownload && offsetExportHold && !quietSavePrompt && (
           <span className="text-xs text-cap-yellow">{offsetExportHold}</span>
         )}
       </div>
