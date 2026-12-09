@@ -11,6 +11,7 @@ export function MapSortieSelector(props: {
     departure?: string | null
     destination?: string | null
     sortie1Side?: SortieSide | null
+    sameDay?: boolean
   } | null
 }) {
   const buttons = mapSortieButtons(props.sorties)
@@ -24,6 +25,7 @@ export function MapSortieSelector(props: {
               departure: props.singleAircrew.departure,
               destination: props.singleAircrew.destination,
               sortie1Side: props.singleAircrew.sortie1Side,
+              sameDay: props.singleAircrew.sameDay,
             })
           : `Sortie ${sortie.number}`
         return (

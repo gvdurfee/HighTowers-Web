@@ -148,10 +148,12 @@ export function passesForSortie<T extends { number: MapSortieNumber }>(
  */
 export function airportsForSortie(
   sortie: MapSortieNumber,
-  airports: { departure?: TransitAirport | null; landing?: TransitAirport | null }
+  airports: { departure?: TransitAirport | null; landing?: TransitAirport | null },
+  sameDay = false
 ): { departure: TransitAirport | null; landing: TransitAirport | null } {
   const departure = airports.departure ?? null
   const landing = airports.landing ?? null
+  if (sameDay) return { departure, landing: departure }
   if (sortie === 2) return { departure: landing, landing: departure }
   return { departure, landing }
 }

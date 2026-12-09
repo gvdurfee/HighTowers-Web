@@ -21,8 +21,10 @@ import { assignG1000WaypointNames } from '@/utils/g1000WaypointName'
 import { db, type AirportRecord, type FlightPlanCreationLoadMethod, type WaypointRecord } from '@/db/schema'
 import {
   isSingleAircrewPlan,
+  singleAircrewSortieButtonLabel,
   SINGLE_AIRCREW_MAP_LEGEND,
   SINGLE_AIRCREW_TRACK_LINE,
+  TWO_AIRCRAFT_HINTS,
   visibleOffsetFlags,
 } from '@/services/singleAircrewMap'
 import {
@@ -260,6 +262,8 @@ export function OffsetRoutePanel(props: {
   departure: AirportRecord | null
   destination: AirportRecord | null
   sortie1Side: SortieSide | null
+  /** Single-aircrew only. Two aircraft depart and return to the plan departure. */
+  twoAircraftSameDay?: boolean
   creationLoadMethod?: FlightPlanCreationLoadMethod | null
   /** Undefined while the team-plan lookup is still running. Null when none is saved. */
   savedTeamPlan?: unknown
@@ -275,7 +279,7 @@ export function OffsetRoutePanel(props: {
     policy?: { firstOffsetNm?: number; stepNm?: number }
   } | null
 }) {
-  const { flightPlanId, waypoints, departure, destination, sortie1Side, creationLoadMethod, savedTeamPlan, onGeometry, onLegWidths, teamPlanDownload } = props
+  const { flightPlanId, waypoints, departure, destination, sortie1Side, twoAircraftSameDay, creationLoadMethod, savedTeamPlan, onGeometry, onLegWidths, teamPlanDownload } = props
   const singleAircrew =
     savedTeamPlan !== undefined && isSingleAircrewPlan({ creationLoadMethod }, savedTeamPlan)
   const teamCorridor = teamPlanOwnsCorridor(savedTeamPlan)
@@ -650,6 +654,7 @@ export function OffsetRoutePanel(props: {
   const sortieReady = sortie1Side === 'inner' || sortie1Side === 'outer'
   const sortie1SideLabel = sortie1Side === 'inner' || sortie1Side === 'outer' ? sortie1Side : ''
   const sortie2SideLabel = sortie1Side === 'inner' ? 'outer' : sortie1Side === 'outer' ? 'inner' : ''
+  const sameDay = singleAircrew && twoAircraftSameDay === true
 
   function sortieWaypoints(sortieNumber: 1 | 2) {
     if (!built || !sortie1Side) return null
@@ -660,6 +665,7 @@ export function OffsetRoutePanel(props: {
         outer: built.outer.waypoints,
         sortie1Side,
         sortieNumber,
+        sameDay,
       })
     }
     return orderSortieTrack({
@@ -707,6 +713,7 @@ export function OffsetRoutePanel(props: {
           outer: savedRecord.outer as OffsetRoutePoint[],
           sortie1Side,
           sortieNumber,
+          sameDay,
         })
       : orderSortieTrack({
           inner: savedRecord.inner as OffsetRoutePoint[],
@@ -723,8 +730,8 @@ export function OffsetRoutePanel(props: {
         lat: wp.lat,
         lon: wp.lon,
       })),
-      departure: sortieNumber === 1 ? departure : destination,
-      destination: sortieNumber === 1 ? destination : departure,
+      departure: sameDay ? departure : sortieNumber === 1 ? departure : destination,
+      destination: sameDay ? departure : sortieNumber === 1 ? destination : departure,
     })
     downloadSortieFpl(file.xml, file.filename)
   }
@@ -1226,7 +1233,17 @@ export function OffsetRoutePanel(props: {
               return (
                 <SortieFileButton
                   key={number}
-                  label={`Download sortie ${number}${number === 1 && sortie1SideLabel ? ` (${sortie1SideLabel})` : number === 2 && sortie2SideLabel ? ` (${sortie2SideLabel})` : ''} .fpl`}
+                  label={
+                    sameDay
+                      ? `${singleAircrewSortieButtonLabel({
+                          number,
+                          departure: departure?.identifier,
+                          destination: destination?.identifier,
+                          sortie1Side: sortieReady ? sortie1Side : null,
+                          sameDay: true,
+                        })} .fpl`
+                      : `Download sortie ${number}${number === 1 && sortie1SideLabel ? ` (${sortie1SideLabel})` : number === 2 && sortie2SideLabel ? ` (${sortie2SideLabel})` : ''} .fpl`
+                  }
                   enabled={enabled}
                   title={title}
                   onClick={() => downloadSortie(number)}
@@ -1244,6 +1261,12 @@ export function OffsetRoutePanel(props: {
         {!teamPlanDownload && offsetExportHold && !quietSavePrompt && (
           <span className="text-xs text-cap-yellow">{offsetExportHold}</span>
         )}
+        {sameDay &&
+          TWO_AIRCRAFT_HINTS.map((hint) => (
+            <p key={hint} className="w-full text-xs text-white/90">
+              {hint}
+            </p>
+          ))}
       </div>
 
       {built && visibleOffsetFlags(built.flags, singleAircrew, points).length > 0 && (

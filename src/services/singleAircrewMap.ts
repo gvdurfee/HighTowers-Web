@@ -12,14 +12,33 @@ export function isSingleAircrewPlan(
   return plan.creationLoadMethod !== 'coordinatorSurvey'
 }
 
+export const TWO_AIRCRAFT_HINTS = [
+  'Outer aircraft departs first; inner about 15 minutes later.',
+  "Load only your own side's file. Delete last season's route user waypoints first.",
+  'Brief minimum altitudes and check military operations area (MOA) status.',
+] as const
+
 export function singleAircrewSortieButtonLabel(opts: {
   number: number
   departure?: string | null
   destination?: string | null
   sortie1Side?: SortieSide | null
+  sameDay?: boolean
 }): string {
   const departure = opts.departure?.trim() ?? ''
   const destination = opts.destination?.trim() ?? ''
+  if (opts.sameDay && departure) {
+    const side =
+      opts.number === 1
+        ? opts.sortie1Side
+        : opts.sortie1Side === 'inner'
+          ? 'outer'
+          : opts.sortie1Side === 'outer'
+            ? 'inner'
+            : null
+    const who = side === 'inner' || side === 'outer' ? `Aircraft ${opts.number} (${side})` : `Aircraft ${opts.number}`
+    return `${who}: ${departure} → ${departure}`
+  }
   if (!departure || !destination) return `Sortie ${opts.number}`
   const side = opts.sortie1Side === 'inner' || opts.sortie1Side === 'outer' ? opts.sortie1Side : null
   if (opts.number === 1) {

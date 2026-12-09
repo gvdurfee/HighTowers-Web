@@ -39,7 +39,7 @@ function creationLoadMethodLabel(m: FlightPlanCreationLoadMethod): string {
 import { GuidedHint } from '@/components/GuidedHint'
 import { useHintsSeen } from '@/hooks/useHintsSeen'
 import { isCoordinatorSurveyAnchor } from '@/utils/coordinatorSurveyPlan'
-import { showFullFlightPlanSection, isSingleAircrewPlan } from '@/services/singleAircrewMap'
+import { showFullFlightPlanSection, isSingleAircrewPlan, TWO_AIRCRAFT_HINTS } from '@/services/singleAircrewMap'
 
 const HINT_FP_WAYPOINTS = 'flightPlans.detail.waypoints'
 const HINT_FP_EXPORT_FULL = 'flightPlans.detail.exportFullRoute'
@@ -282,6 +282,13 @@ export function FlightPlanDetailPage() {
     const dateModified = new Date().toISOString()
     await db.flightPlans.update(plan.id, { sortie1Side: side, dateModified })
     setPlan({ ...plan, sortie1Side: side, dateModified })
+  }
+
+  async function saveTwoAircraftSameDay(on: boolean) {
+    if (!plan) return
+    const dateModified = new Date().toISOString()
+    await db.flightPlans.update(plan.id, { twoAircraftSameDay: on, dateModified })
+    setPlan({ ...plan, twoAircraftSameDay: on, dateModified })
   }
 
   const setCoordForPending = (
@@ -586,6 +593,24 @@ export function FlightPlanDetailPage() {
                 {outerChoice}
               </label>
             </div>
+            {singleAircrew && (
+              <label className="inline-flex items-center gap-2 text-sm mt-3">
+                <input
+                  type="checkbox"
+                  className="accent-cap-ultramarine"
+                  checked={plan.twoAircraftSameDay === true}
+                  onChange={(event) => void saveTwoAircraftSameDay(event.target.checked)}
+                />
+                Two aircraft, same day (no fuel stop)
+              </label>
+            )}
+            {singleAircrew && plan.twoAircraftSameDay === true && (
+              <ul className="text-sm text-gray-800 mt-2 list-disc pl-5 space-y-1">
+                {TWO_AIRCRAFT_HINTS.map((hint) => (
+                  <li key={hint}>{hint}</li>
+                ))}
+              </ul>
+            )}
           </fieldset>
           {waypoints.length >= 2 && sortieCurve.note && (
             <p className="text-sm text-gray-700 mt-2">{sortieCurve.note}</p>

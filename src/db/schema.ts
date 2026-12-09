@@ -59,6 +59,8 @@ export interface FlightPlanRecord {
   creationExitWaypoint?: string
   /** Sortie 1 flies this side. Sortie 2 flies the other side back to departure. */
   sortie1Side?: 'inner' | 'outer'
+  /** Two aircraft the same day. Each departs and returns to the departure airport. Off when unset. */
+  twoAircraftSameDay?: boolean
 }
 
 /** Tower base location */

@@ -2,6 +2,7 @@ import { MapSortieSelector } from '@/components/MapSortieSelector'
 import type { CrewOverlayId } from '@/services/crewSerpentineOverlay'
 import type { SortieSide } from '@/services/offsetRouteFpl'
 import type { MapSortieNumber } from '@/services/serpentineDisplay'
+import { TWO_AIRCRAFT_HINTS } from '@/services/singleAircrewMap'
 import { NO_TEAM_PLAN_NOTE } from '@/services/teamPlanRecord'
 
 const TEAM_ASSIGNING_NOTE =
@@ -18,6 +19,7 @@ export function MapViewCrewControls(props: {
   departure?: string | null
   destination?: string | null
   sortie1Side?: SortieSide | null
+  twoAircraftSameDay?: boolean
   showNoTeamPlan: boolean
   hint: string | null
 }) {
@@ -61,12 +63,19 @@ export function MapViewCrewControls(props: {
                     departure: props.departure,
                     destination: props.destination,
                     sortie1Side: props.sortie1Side,
+                    sameDay: props.twoAircraftSameDay,
                   }
                 : null
             }
           />
         )}
-        {props.singleAircrew && props.hint ? (
+        {props.singleAircrew && props.twoAircraftSameDay ? (
+          <div className="text-sm text-white/80">
+            {TWO_AIRCRAFT_HINTS.map((hint) => (
+              <p key={hint}>{hint}</p>
+            ))}
+          </div>
+        ) : props.singleAircrew && props.hint ? (
           <p className="text-sm text-white/80">{props.hint}</p>
         ) : (
           <p className="text-sm text-white/80">{TEAM_ASSIGNING_NOTE}</p>

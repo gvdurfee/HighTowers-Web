@@ -293,3 +293,96 @@ describe('single-aircrew spur once in Sortie 1', () => {
     expect(detail).not.toContain('assignOffsetWaypointNames')
   })
 })
+
+const kabq = { identifier: 'KABQ', name: 'Albuquerque', latitude: 35.04, longitude: -106.61 }
+const kaeg = { identifier: 'KAEG', name: 'Double Eagle', latitude: 35.15, longitude: -106.8 }
+
+function stableXml(xml) {
+  return xml.replace(/<created>[^<]*<\/created>/, '<created></created>')
+}
+
+function routeIdents(xml) {
+  const route = xml.slice(xml.indexOf('<route>'))
+  return [...route.matchAll(/<waypoint-identifier>([^<]+)<\/waypoint-identifier>/g)].map((match) => match[1])
+}
+
+function fileWithAirports(waypoints, sortieNumber, side, departure, destination) {
+  return buildSortieOffsetFpl({
+    routeLabel: 'SR213',
+    sortieNumber,
+    side,
+    waypoints: waypoints.map((point) => ({
+      g1000Name: point.g1000Name || point.ptIdent,
+      lat: point.lat,
+      lon: point.lon,
+    })),
+    departure,
+    destination,
+  })
+}
+
+describe('two aircraft the same day', () => {
+  it('keeps the default files unchanged and flies both aircraft from KABQ back to KABQ', () => {
+    const { points, built } = sr213Tracks()
+    const tracks = { centerline: points, inner: built.inner.waypoints, outer: built.outer.waypoints, sortie1Side: 'inner' }
+    const pins = [
+      { sortieNumber: 1, ids: SR213_S1, filename: 'SR213-S1-INNER.fpl', hash: '860393adabb9f9038dcd7338cabfabd68af9525f1fd0f8dddcf021b0c383d8db' },
+      { sortieNumber: 2, ids: SR213_S2, filename: 'SR213-S2-OUTER.fpl', hash: '0a61816d4d568a9f33d53247f5d2da763fb64b064c4a6aeb0236e116bf715abb' },
+    ]
+    for (const pin of pins) {
+      const plain = singleAircrewSortieTrack({ ...tracks, sortieNumber: pin.sortieNumber })
+      const off = singleAircrewSortieTrack({ ...tracks, sortieNumber: pin.sortieNumber, sameDay: false })
+      expect(off.waypoints.map((point) => point.g1000Name)).toEqual(pin.ids)
+      const plainFile = fileWithAirports(
+        plain.waypoints,
+        pin.sortieNumber,
+        plain.side,
+        pin.sortieNumber === 1 ? kabq : kaeg,
+        pin.sortieNumber === 1 ? kaeg : kabq
+      )
+      const offFile = fileWithAirports(
+        off.waypoints,
+        pin.sortieNumber,
+        off.side,
+        pin.sortieNumber === 1 ? kabq : kaeg,
+        pin.sortieNumber === 1 ? kaeg : kabq
+      )
+      expect(stableXml(offFile.xml)).toBe(stableXml(plainFile.xml))
+      expect(offFile.filename).toBe(pin.filename)
+      const offUser = fileOf(off.waypoints, pin.sortieNumber, off.side)
+      expect(listHash(offUser.routeName, identifiers(offUser.xml))).toBe(pin.hash)
+    }
+
+    const inner = singleAircrewSortieTrack({ ...tracks, sortieNumber: 1, sameDay: true })
+    const outer = singleAircrewSortieTrack({ ...tracks, sortieNumber: 2, sameDay: true })
+    expect(inner.waypoints.map((point) => point.g1000Name)).toEqual(SR213_S1)
+    expect(inner.waypoints.filter((point) => point.originalName === 'SR214H')).toHaveLength(2)
+    expect(outer.waypoints.some((point) => point.originalName === 'SR214H')).toBe(false)
+    expect(outer.waypoints.map((point) => point.g1000Name)).toEqual([
+      'G001O', 'A002O', 'B003O', 'C004O', 'D005O', 'E006O', 'F007O', 'G008O', 'H009O',
+    ])
+    expect(outer.waypoints.map((point) => point.g1000Name)[0]).not.toBe('H001O')
+
+    for (const [track, number] of [[inner, 1], [outer, 2]]) {
+      const file = fileWithAirports(track.waypoints, number, track.side, kabq, kabq)
+      const route = routeIdents(file.xml)
+      expect(file.filename).toBe(number === 1 ? 'SR213-S1-INNER.fpl' : 'SR213-S2-OUTER.fpl')
+      expect(route[0]).toBe('KABQ')
+      expect(route.at(-1)).toBe('KABQ')
+      const users = route.slice(1, -1)
+      expect(new Set(users).size).toBe(users.length)
+      expect(users.every((name) => name.length <= 6 && name.length > 0)).toBe(true)
+      expect(users).toEqual(track.waypoints.map((point) => point.g1000Name))
+    }
+  })
+
+  it('leaves the offset fingerprint free of the same-day choice', () => {
+    const source = readFileSync(new URL('../src/services/offsetPlanRecord.ts', import.meta.url), 'utf8')
+    const fingerprint = source.slice(
+      source.indexOf('export function offsetPlanFingerprint'),
+      source.indexOf('export function fingerprintIgnoringSortieSide')
+    )
+    expect(fingerprint).not.toContain('twoAircraft')
+    expect(fingerprint).not.toContain('sameDay')
+  })
+})

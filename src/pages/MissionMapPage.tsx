@@ -456,12 +456,14 @@ export function MissionMapPage() {
         : { ...emptyCrewOverlay('team1', crewLabel), airport: planData?.departure?.identifier ?? null }
     if (singleAircrew && offsetGeometry && planData?.plan.sortie1Side && team1.passes.length > 0) {
       team1.passes = team1.passes.map((pass) => {
+        const sameDay = planData.plan.twoAircraftSameDay === true
         const track = singleAircrewSortieTrack({
           centerline,
           inner: offsetGeometry.inner,
           outer: offsetGeometry.outer,
           sortie1Side: planData.plan.sortie1Side as 'inner' | 'outer',
           sortieNumber: pass.number,
+          sameDay,
         })
         const same =
           track.waypoints.length === pass.waypoints.length &&
@@ -472,8 +474,8 @@ export function MissionMapPage() {
               (point.g1000Name || point.ptIdent) === pass.waypoints[index].name
           )
         if (same) return pass
-        const start = pass.number === 1 ? planData.departure : planData.destination
-        const end = pass.number === 1 ? planData.destination : planData.departure
+        const start = sameDay || pass.number === 1 ? planData.departure : planData.destination
+        const end = sameDay ? planData.departure : pass.number === 1 ? planData.destination : planData.departure
         const coordinates: [number, number][] = []
         if (start) coordinates.push([start.longitude, start.latitude])
         for (const point of track.waypoints) coordinates.push([point.lon, point.lat])
@@ -571,13 +573,19 @@ export function MissionMapPage() {
       activeSortie?.departureIdent
         ? { departure: byIdent(activeSortie.departureIdent), landing: byIdent(activeSortie.landingIdent) }
         : null
-    const ends = packedEnds ?? airportsForSortie(shownSortie, crewAirports)
+    const ends =
+      packedEnds ??
+      airportsForSortie(
+        shownSortie,
+        crewAirports,
+        singleAircrew && planData?.plan.twoAircraftSameDay === true
+      )
     const mark = (airport: TransitAirport | null): TransitAirport | null => {
       if (!airport || !refuelIdent || airport.identifier.toUpperCase() !== refuelIdent.toUpperCase()) return airport
       return { ...airport, caption: `${airport.identifier} — refuel` }
     }
     return { departure: mark(ends.departure), landing: mark(ends.landing) }
-  }, [shownSortie, crewAirports, savedTeamPlan, selectedCrew, activeSortie])
+  }, [shownSortie, crewAirports, savedTeamPlan, selectedCrew, activeSortie, singleAircrew, planData])
   const overlayCrews = useMemo((): OverlayCrew[] => {
     if (!teamDraws || !savedTeamPlan) return []
     return teamDraws.map((draw) => {
@@ -961,8 +969,9 @@ export function MissionMapPage() {
               departure={planData.departure?.identifier ?? null}
               destination={planData.destination?.identifier ?? null}
               sortie1Side={planData.plan.sortie1Side ?? null}
+              twoAircraftSameDay={singleAircrew && planData.plan.twoAircraftSameDay === true}
               showNoTeamPlan={false}
-              hint={singleAircrew ? singleAircrewSortieHint() : null}
+              hint={singleAircrew && planData.plan.twoAircraftSameDay !== true ? singleAircrewSortieHint() : null}
             />
             <div className="ml-auto flex items-center gap-2">
               {!detailsHintSeen && (
@@ -1116,6 +1125,7 @@ export function MissionMapPage() {
           departure={planData.departure}
           destination={planData.destination}
           sortie1Side={planData.plan.sortie1Side ?? null}
+          twoAircraftSameDay={planData.plan.twoAircraftSameDay === true}
           creationLoadMethod={planData.plan.creationLoadMethod ?? null}
           savedTeamPlan={savedTeamPlan}
           onGeometry={setOffsetGeometry}

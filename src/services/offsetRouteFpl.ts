@@ -36,10 +36,12 @@ export function orderSortieTrack(opts: {
   outer: OffsetRoutePoint[]
   sortie1Side: SortieSide
   sortieNumber: number
+  /** When set, Sortie 2 stays in route order instead of flying back. */
+  forward?: boolean
 }): { side: SortieSide; waypoints: OffsetRoutePoint[] } {
   const side = opts.sortieNumber === 1 ? opts.sortie1Side : otherSortieSide(opts.sortie1Side)
   const track = side === 'inner' ? opts.inner : opts.outer
-  const waypoints = opts.sortieNumber === 1 ? track : reverseOffsetTrack(track)
+  const waypoints = opts.sortieNumber === 1 || opts.forward ? track : reverseOffsetTrack(track)
   return { side, waypoints }
 }
 

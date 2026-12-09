@@ -83,8 +83,10 @@ export function singleAircrewSortieTrack(opts: {
   outer: OffsetRoutePoint[]
   sortie1Side: SortieSide
   sortieNumber: number
+  /** Two aircraft the same day. Sortie 2 skips the spur and stays in route order. */
+  sameDay?: boolean
 }): { side: SortieSide; waypoints: SingleAircrewTrackPoint[] } {
-  const plain = orderSortieTrack(opts)
+  const plain = orderSortieTrack(opts.sameDay ? { ...opts, forward: true } : opts)
   const hits = detectReciprocalSpurs(opts.centerline)
   if (hits.length === 0) return plain
   const ownGroupsFor = (track: OffsetRoutePoint[]) => groupByVertex(track, opts.centerline)
@@ -113,6 +115,13 @@ export function singleAircrewSortieTrack(opts: {
       drop.add(hit.index + 1)
     }
     const kept: Tagged[] = []
+    if (opts.sameDay) {
+      for (let index = 0; index < own.length; index += 1) {
+        if (drop.has(index)) continue
+        pushGroup(kept, own[index], index, side, ownLateral)
+      }
+      return { side, waypoints: withFileNames(kept) }
+    }
     for (let index = own.length - 1; index >= 0; index -= 1) {
       if (drop.has(index)) continue
       pushGroup(kept, [...own[index]].reverse(), index, side, ownLateral)

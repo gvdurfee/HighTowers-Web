@@ -11,6 +11,7 @@ import {
   singleAircrewSortieHint,
 } from '../src/services/singleAircrewMap.ts'
 import { missingSortieChoiceNotice } from '../src/services/offsetRouteFpl.ts'
+import { airportsForSortie } from '../src/services/serpentineDisplay.ts'
 
 const ASSIGNING =
   'For assigning more than one team to this route. Each team shows Sortie 1 first; switch to Sortie 2 for the next day.'
@@ -132,6 +133,38 @@ describe('single-aircrew map classification', () => {
         sortie1Side: 'inner',
       })
     ).toBe('Sortie 2: KAEG → KABQ (Outer)')
+    expect(
+      singleAircrewSortieButtonLabel({
+        number: 1,
+        departure: 'KABQ',
+        destination: 'KAEG',
+        sortie1Side: 'inner',
+        sameDay: true,
+      })
+    ).toBe('Aircraft 1 (inner): KABQ → KABQ')
+    expect(
+      singleAircrewSortieButtonLabel({
+        number: 2,
+        departure: 'KABQ',
+        destination: 'KAEG',
+        sortie1Side: 'inner',
+        sameDay: true,
+      })
+    ).toBe('Aircraft 2 (outer): KABQ → KABQ')
+    const home = { identifier: 'KABQ', latitude: 35, longitude: -106 }
+    const fuel = { identifier: 'KAEG', latitude: 35.1, longitude: -106.1 }
+    expect(airportsForSortie(2, { departure: home, landing: fuel })).toEqual({
+      departure: fuel,
+      landing: home,
+    })
+    expect(airportsForSortie(1, { departure: home, landing: fuel }, true)).toEqual({
+      departure: home,
+      landing: home,
+    })
+    expect(airportsForSortie(2, { departure: home, landing: fuel }, true)).toEqual({
+      departure: home,
+      landing: home,
+    })
     expect(singleAircrewSortieHint()).toBe(HINT)
     expect(HINT).not.toContain('KAEG')
     expect(
