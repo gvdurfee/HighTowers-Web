@@ -35,6 +35,11 @@ function formatCoord(value: number, isLatitude: boolean): string {
   return `${dir}${d}°${m.toFixed(2)}'`
 }
 
+/** Save Tower clears the photo. Export stays available once a tower is saved. */
+export function exportCrewFileVisible(hasSelectedImage: boolean, savedTowerCount: number): boolean {
+  return hasSelectedImage || savedTowerCount > 0
+}
+
 /** Re-encodes the analysis image as JPEG; measurement lines are omitted (PDF adds the info overlay). */
 function buildAnnotatedImageDataUrl(
   image: HTMLImageElement,
@@ -432,6 +437,65 @@ export function TowerAnalysisPage() {
     setTimeout(() => setBannerMessage(null), 5000)
   }
 
+  const savedTowerCount = localTowerCount ?? 0
+  const exportCrewSection = (
+    <>
+      <button
+        type="button"
+        onClick={exportCrewFile}
+        disabled={!activeMission || savedTowerCount === 0}
+        className="w-full py-2 border border-cap-ultramarine text-cap-ultramarine rounded-lg font-medium hover:bg-blue-50 disabled:opacity-50"
+      >
+        Export crew file
+      </button>
+      <p className="text-xs text-gray-600">
+        Email the crew file (JavaScript Object Notation, .json) and each tower photo PDF
+        (Portable Document Format) to your Dispatcher. If you found no towers, email the
+        Dispatcher to say so. Don&apos;t send the Air Force report PDF.
+      </p>
+      {crewChoice && (
+        <div className="space-y-2 text-sm">
+          <label className="block">
+            Team
+            <input
+              value={crewChoice.team}
+              onChange={(event) => setCrewChoice({ ...crewChoice, team: event.target.value })}
+              aria-label="Crew team"
+              className="mt-1 w-full px-2 py-1 border border-gray-300 rounded-lg"
+            />
+          </label>
+          <label className="block">
+            Sortie
+            <input
+              value={crewChoice.sortie}
+              onChange={(event) => setCrewChoice({ ...crewChoice, sortie: event.target.value })}
+              inputMode="numeric"
+              aria-label="Crew sortie"
+              className="mt-1 w-full px-2 py-1 border border-gray-300 rounded-lg"
+            />
+          </label>
+          <label className="block text-xs text-gray-600">
+            Flight plan file name
+            <input
+              type="file"
+              accept=".fpl"
+              aria-label="Flight plan file name"
+              className="mt-1 block w-full"
+              onChange={(event) => {
+                const name = event.target.files?.[0]?.name
+                event.target.value = ''
+                if (!name) return
+                const prefill = prefillCrewFromFlightPlanName(name)
+                if (!prefill) return
+                setCrewChoice({ team: prefill.team, sortie: String(prefill.sortie) })
+              }}
+            />
+          </label>
+        </div>
+      )}
+    </>
+  )
+
   return (
     <div className="app-page-shell overflow-hidden relative">
       <div className="app-panel flex flex-col flex-1 min-h-0 overflow-hidden p-0 shadow-xl">
@@ -479,6 +543,9 @@ export function TowerAnalysisPage() {
                 />
               </div>
               <TowerImagePicker onSelect={handleImageSelect} />
+              {exportCrewFileVisible(false, savedTowerCount) ? (
+                <div className="mt-4 flex flex-col gap-2">{exportCrewSection}</div>
+              ) : null}
             </div>
           ) : (
             <>
@@ -593,59 +660,7 @@ export function TowerAnalysisPage() {
                     </div>
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={exportCrewFile}
-                  disabled={!activeMission || (localTowerCount ?? 0) === 0}
-                  className="w-full py-2 border border-cap-ultramarine text-cap-ultramarine rounded-lg font-medium hover:bg-blue-50 disabled:opacity-50"
-                >
-                  Export crew file
-                </button>
-                <p className="text-xs text-gray-600">
-                  Email the crew file (JavaScript Object Notation, .json) and each tower photo PDF
-                  (Portable Document Format) to your Dispatcher. If you found no towers, email the
-                  Dispatcher to say so. Don&apos;t send the Air Force report PDF.
-                </p>
-                {crewChoice && (
-                  <div className="space-y-2 text-sm">
-                    <label className="block">
-                      Team
-                      <input
-                        value={crewChoice.team}
-                        onChange={(event) => setCrewChoice({ ...crewChoice, team: event.target.value })}
-                        aria-label="Crew team"
-                        className="mt-1 w-full px-2 py-1 border border-gray-300 rounded-lg"
-                      />
-                    </label>
-                    <label className="block">
-                      Sortie
-                      <input
-                        value={crewChoice.sortie}
-                        onChange={(event) => setCrewChoice({ ...crewChoice, sortie: event.target.value })}
-                        inputMode="numeric"
-                        aria-label="Crew sortie"
-                        className="mt-1 w-full px-2 py-1 border border-gray-300 rounded-lg"
-                      />
-                    </label>
-                    <label className="block text-xs text-gray-600">
-                      Flight plan file name
-                      <input
-                        type="file"
-                        accept=".fpl"
-                        aria-label="Flight plan file name"
-                        className="mt-1 block w-full"
-                        onChange={(event) => {
-                          const name = event.target.files?.[0]?.name
-                          event.target.value = ''
-                          if (!name) return
-                          const prefill = prefillCrewFromFlightPlanName(name)
-                          if (!prefill) return
-                          setCrewChoice({ team: prefill.team, sortie: String(prefill.sortie) })
-                        }}
-                      />
-                    </label>
-                  </div>
-                )}
+                {exportCrewSection}
               </div>
             </>
           )}
