@@ -15,6 +15,7 @@ const { state } = vi.hoisted(() => ({
       },
     ],
     towerCount: 0,
+    imageDataUrl: undefined,
   },
 }))
 
@@ -40,6 +41,7 @@ vi.mock('../src/db/schema.ts', () => ({
                     towerLocationId: 'loc1',
                     estimatedHeight: 120,
                     reportDate: '2026-12-09T00:00:00.000Z',
+                    annotatedImageDataUrl: state.imageDataUrl,
                   },
                 ]
               : [],
@@ -87,6 +89,27 @@ function exportButton(host) {
   return [...host.querySelectorAll('button')].find((item) => item.textContent?.includes('Export crew file'))
 }
 
+function setInput(el, value) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+  setter.call(el, value)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+async function exportTagged(view) {
+  await act(async () => {
+    exportButton(view.host).click()
+  })
+  const team = view.host.querySelector('[aria-label="Crew team"]')
+  const sortie = view.host.querySelector('[aria-label="Crew sortie"]')
+  await act(async () => {
+    setInput(team, 'Alpha')
+    setInput(sortie, '1')
+  })
+  await act(async () => {
+    exportButton(view.host).click()
+  })
+}
+
 describe('export crew file after Save Tower', () => {
   it('is visible with a saved tower even when the photo has been cleared', () => {
     expect(exportCrewFileVisible(false, 0)).toBe(false)
@@ -115,5 +138,29 @@ describe('export crew file after Save Tower', () => {
     expect(view.host.querySelector('[aria-label="Crew team"]')).toBeTruthy()
     expect(view.host.querySelector('[aria-label="Crew sortie"]')).toBeTruthy()
     view.cleanup()
+  })
+
+  it('says the crew file was saved to the Downloads folder', async () => {
+    state.towerCount = 1
+    state.imageDataUrl = undefined
+    const view = renderPage()
+    await exportTagged(view)
+    expect(view.host.textContent).toContain(
+      'Crew file saved to your Downloads folder. Tagged Alpha sortie 1. Email the JSON to the Dispatcher.'
+    )
+    expect(view.host.textContent).not.toContain('Crew file downloaded')
+    view.cleanup()
+  })
+
+  it('keeps the Downloads wording when a tower photo PDF fails', async () => {
+    state.towerCount = 1
+    state.imageDataUrl = 'data:image/jpeg;base64,%%%'
+    const view = renderPage()
+    await exportTagged(view)
+    expect(view.host.textContent).toContain(
+      'Crew file saved to your Downloads folder. Tagged Alpha sortie 1. A tower photo PDF could not be built.'
+    )
+    view.cleanup()
+    state.imageDataUrl = undefined
   })
 })

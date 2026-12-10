@@ -430,8 +430,8 @@ export function TowerAnalysisPage() {
     const photoPart = photos === 0 ? '' : ` and ${photos} tower photo PDF${photos === 1 ? '' : 's'}`
     setBannerMessage(
       photoFailed
-        ? `Crew file downloaded.${tagged} A tower photo PDF could not be built.`
-        : `Crew file downloaded.${tagged} Email the JSON${photoPart} to the Dispatcher.`
+        ? `Crew file saved to your Downloads folder.${tagged} A tower photo PDF could not be built.`
+        : `Crew file saved to your Downloads folder.${tagged} Email the JSON${photoPart} to the Dispatcher.`
     )
     setBannerSuccess(!photoFailed)
     setTimeout(() => setBannerMessage(null), 5000)
