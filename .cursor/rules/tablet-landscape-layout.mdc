@@ -1,0 +1,13 @@
+---
+description: Fit working pages on an iPad in landscape
+globs: src/pages/**,src/components/**
+alwaysApply: false
+---
+
+# Tablet landscape layout
+
+Working pages should fit an iPad in landscape, about 1024–1180 px wide and 700–820 px tall, without vertical scrolling where possible.
+
+Use columns for side-by-side work. Nest an explanation under the thing it explains, at that panel's full width. Collapse long help when the open text would force the page to scroll.
+
+Portrait and narrow screens may stack. Do not change wording or flight-plan output to make a page shorter.

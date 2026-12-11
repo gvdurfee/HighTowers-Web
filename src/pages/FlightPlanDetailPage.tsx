@@ -459,8 +459,8 @@ export function FlightPlanDetailPage() {
   const outerChoice = sideOfRouteLabel('outer', lateralFor('outer', sortieCurve))
 
   return (
-    <div className="app-page-shell overflow-auto">
-      <div className="app-panel w-full min-h-full p-6 md:p-8">
+    <div className="app-page-shell overflow-auto !p-3 md:!p-4">
+      <div className="app-panel w-full p-4">
       {showPostCreateBanner && (
         <div className="mb-4 p-4 bg-cap-yellow/20 border border-cap-yellow rounded-lg flex items-start justify-between gap-3">
           <p className="text-sm text-gray-800 flex-1 min-w-0">
@@ -499,7 +499,7 @@ export function FlightPlanDetailPage() {
           </p>
         </div>
       )}
-      <div className="flex items-center gap-4 mb-6">
+      <div className="flex items-center gap-4 mb-3">
         <Link
           to="/flight-plans"
           className="text-cap-ultramarine hover:underline"
@@ -517,10 +517,11 @@ export function FlightPlanDetailPage() {
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(16rem,18rem)_minmax(0,1fr)] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] lg:items-stretch">
-        <div className="space-y-6 min-w-0">
-        <section className="p-4 bg-white rounded-lg border border-gray-200">
-          <h2 className="font-semibold text-gray-900 mb-3">Details</h2>
+      <div className="grid gap-4 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)] lg:items-start">
+        <div className="space-y-3 min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <section className="p-3 bg-white rounded-lg border border-gray-200">
+          <h2 className="font-semibold text-gray-900 mb-2">Details</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-gray-500">Created:</dt>
             <dd>{new Date(plan.dateCreated).toLocaleString()}</dd>
@@ -535,8 +536,8 @@ export function FlightPlanDetailPage() {
           </dl>
         </section>
 
-        <section className="p-4 bg-white rounded-lg border border-gray-200">
-          <h2 className="font-semibold text-gray-900 mb-3">Airports</h2>
+        <section className="p-3 bg-white rounded-lg border border-gray-200">
+          <h2 className="font-semibold text-gray-900 mb-2">Airports</h2>
           <dl className="space-y-2 text-sm">
             {departure && (
               <>
@@ -559,13 +560,14 @@ export function FlightPlanDetailPage() {
             )}
           </dl>
         </section>
+        </div>
 
         <section
-          className={`p-4 bg-white rounded-lg border ${plan.sortie1Side ? 'border-gray-200' : 'border-cap-yellow'}`}
+          className={`p-3 bg-white rounded-lg border ${plan.sortie1Side ? 'border-gray-200' : 'border-cap-yellow'}`}
         >
           <fieldset>
             <legend className="font-semibold text-gray-900 mb-2">Choose the side flown first</legend>
-            <p className="text-sm text-gray-700 mb-3">
+            <p className="text-sm text-gray-700 mb-2 leading-snug">
               This is the side for Sortie 1. {oppositeSideSentence(plan.sortie1Side, sortieCurve)}
             </p>
             {!plan.sortie1Side && (
@@ -605,7 +607,7 @@ export function FlightPlanDetailPage() {
               </label>
             )}
             {singleAircrew && plan.twoAircraftSameDay === true && (
-              <ul className="text-sm text-gray-800 mt-2 list-disc pl-5 space-y-1">
+              <ul className="text-sm text-gray-800 mt-2 list-disc pl-5 space-y-0.5 leading-snug">
                 {TWO_AIRCRAFT_HINTS.map((hint) => (
                   <li key={hint}>{hint}</li>
                 ))}
@@ -615,17 +617,8 @@ export function FlightPlanDetailPage() {
           {waypoints.length >= 2 && sortieCurve.note && (
             <p className="text-sm text-gray-700 mt-2">{sortieCurve.note}</p>
           )}
-          <p className="text-sm text-cap-ultramarine mt-2">{sortie2Explanation(departure?.identifier)}</p>
+          <p className="text-sm text-cap-ultramarine mt-2 leading-snug">{sortie2Explanation(departure?.identifier)}</p>
         </section>
-
-        <SpurPlanNotice
-          teamKnown={teamKnown}
-          singleAircrew={singleAircrew}
-          isAnchorPlan={isAnchorPlan}
-          waypoints={spurCenterline}
-          legWidths={spurWidths}
-          sortie1Side={plan.sortie1Side === 'inner' || plan.sortie1Side === 'outer' ? plan.sortie1Side : null}
-        />
 
         {showFullFlightPlanSection(plan, savedTeamPlan) && (
         <section className="p-4 bg-white rounded-lg border border-gray-200">
@@ -692,7 +685,7 @@ export function FlightPlanDetailPage() {
         )}
         </div>
 
-        <section className="p-4 bg-white rounded-lg border border-gray-200 min-w-0 h-full flex flex-col">
+        <section className="p-3 bg-white rounded-lg border border-gray-200 min-w-0 flex flex-col">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-3 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-semibold text-gray-900">
@@ -729,7 +722,7 @@ export function FlightPlanDetailPage() {
           {displayList.length === 0 ? (
             <p className="text-gray-500 text-sm">No waypoints</p>
           ) : (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-8 gap-y-4 flex-1 min-h-0 overflow-y-auto">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-2 flex-1 min-h-0">
               {waypointColumns.map((col, colIdx) =>
                 col.length === 0 ? null : (
                   <div key={colIdx} className="min-w-0">
@@ -744,7 +737,7 @@ export function FlightPlanDetailPage() {
                                 ? item.waypoint.id
                                 : `pending-${item.pending.code}`
                             }
-                            className="text-sm py-1.5"
+                            className="text-sm py-1"
                           >
                             {item.type === 'waypoint' ? (
                               <div className="space-y-2">
@@ -839,6 +832,16 @@ export function FlightPlanDetailPage() {
               )}
             </div>
           )}
+          <div className="mt-3">
+            <SpurPlanNotice
+              teamKnown={teamKnown}
+              singleAircrew={singleAircrew}
+              isAnchorPlan={isAnchorPlan}
+              waypoints={spurCenterline}
+              legWidths={spurWidths}
+              sortie1Side={plan.sortie1Side === 'inner' || plan.sortie1Side === 'outer' ? plan.sortie1Side : null}
+            />
+          </div>
         </section>
       </div>
 

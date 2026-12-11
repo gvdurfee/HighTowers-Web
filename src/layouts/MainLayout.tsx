@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { ClearAllDataDialog } from '@/components/ClearAllDataDialog'
 import { db } from '@/db/schema'
@@ -35,7 +35,16 @@ const routeMap: Record<DetailView, string> = {
 export function MainLayout() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 1180
+  )
+  useEffect(() => {
+    const fitTablet = () => {
+      if (window.innerWidth < 1180) setSidebarCollapsed(true)
+    }
+    window.addEventListener('resize', fitTablet)
+    return () => window.removeEventListener('resize', fitTablet)
+  }, [])
   const [clearOpen, setClearOpen] = useState(false)
   const [clearCounts, setClearCounts] = useState({ missions: 0, teamPlans: 0 })
 
@@ -58,6 +67,10 @@ export function MainLayout() {
     }
     return location.pathname.startsWith(path)
   }
+
+  const label = (text: string) => (
+    <span className={sidebarCollapsed ? 'sr-only' : undefined}>{text}</span>
+  )
 
   const navButton = (active: boolean) =>
     `w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
@@ -113,7 +126,7 @@ export function MainLayout() {
                 className={navButton(isActive('workflow'))}
               >
                 <span aria-hidden>📋</span>
-                {!sidebarCollapsed && <span>Workflow Guide</span>}
+                {label('Workflow Guide')}
               </button>
             </li>
             <li className="px-2 py-1">
@@ -126,7 +139,7 @@ export function MainLayout() {
                 className={navButton(isActive('flight-plans') || isActive('new-flight-plan'))}
               >
                 <span aria-hidden>✈️</span>
-                {!sidebarCollapsed && <span>Flight Plans</span>}
+                {label('Flight Plans')}
               </button>
               <button
                 type="button"
@@ -134,7 +147,7 @@ export function MainLayout() {
                 className={navButton(isActive('coordinator-survey'))}
               >
                 <span aria-hidden>🧭</span>
-                {!sidebarCollapsed && <span>Team Dispatch</span>}
+                {label('Team Dispatch')}
               </button>
             </li>
             <li className="px-2 py-1">
@@ -147,7 +160,7 @@ export function MainLayout() {
                 className={navButton(isActive('tower-analysis'))}
               >
                 <span aria-hidden>📷</span>
-                {!sidebarCollapsed && <span>Tower Data Analysis</span>}
+                {label('Tower Data Analysis')}
               </button>
               <button
                 type="button"
@@ -155,7 +168,7 @@ export function MainLayout() {
                 className={navButton(isActive('map'))}
               >
                 <span aria-hidden>🗺️</span>
-                {!sidebarCollapsed && <span>Map View</span>}
+                {label('Map View')}
               </button>
             </li>
             <li className="px-2 py-1">
@@ -168,7 +181,7 @@ export function MainLayout() {
                 className={navButton(isActive('report-form'))}
               >
                 <span aria-hidden>📄</span>
-                {!sidebarCollapsed && <span>Air Force Report Form</span>}
+                {label('Air Force Report Form')}
               </button>
               <button
                 type="button"
@@ -176,7 +189,7 @@ export function MainLayout() {
                 className={navButton(isActive('export'))}
               >
                 <span aria-hidden>📤</span>
-                {!sidebarCollapsed && <span>Export Reported Data</span>}
+                {label('Export Reported Data')}
               </button>
             </li>
             <li className="px-2 py-1 mt-4 border-t border-white/10 pt-2">
@@ -193,7 +206,7 @@ export function MainLayout() {
                 className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-cap-pimento hover:bg-white/10 border border-transparent hover:border-cap-pimento/40"
               >
                 <span aria-hidden>🗑️</span>
-                {!sidebarCollapsed && <span>Clear All Data</span>}
+                {label('Clear All Data')}
               </button>
               {sidebarCollapsed && (
                 <div className="flex justify-center pt-2 pb-1">
