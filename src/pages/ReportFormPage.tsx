@@ -601,8 +601,11 @@ export function ReportFormPage() {
             AIR FORCE ROUTE SURVEY REPORT
           </h2>
           <div className="flex gap-4 items-center">
-            <label className="text-sm font-medium text-gray-700 w-24">Date</label>
+            <label className="text-sm font-medium text-gray-700 w-24" htmlFor="report-mission-date">
+              Date
+            </label>
             <input
+              id="report-mission-date"
               type="text"
               value={date}
               onChange={(e) => setDate(formatDateInput(e.target.value))}

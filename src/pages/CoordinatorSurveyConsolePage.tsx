@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db/schema'
 import { parseWaypointCode } from '@/utils/mtrWaypointCode'
+import { uniqueInOrder } from '@/utils/uniqueInOrder'
 import { fetchMtrWidthTexts } from '@/services/surveyPlanningApi'
 import { apiService, type AirportResult } from '@/services/api'
 import {
@@ -3732,7 +3733,7 @@ export function CoordinatorSurveyConsolePage() {
                                   }}
                                 >
                                   <option value="">—</option>
-                                  {routePointIdents.map((ident) => (
+                                  {uniqueInOrder(routePointIdents).map((ident) => (
                                     <option key={`${row.id}-from-${ident}`} value={ident}>
                                       {ident}
                                     </option>
@@ -3760,7 +3761,7 @@ export function CoordinatorSurveyConsolePage() {
                                   }}
                                 >
                                   <option value="">—</option>
-                                  {routePointIdents.map((ident) => (
+                                  {uniqueInOrder(routePointIdents).map((ident) => (
                                     <option key={`${row.id}-to-${ident}`} value={ident}>
                                       {ident}
                                     </option>

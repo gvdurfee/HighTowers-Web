@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AirportRecord, WaypointRecord } from '@/db/schema'
 import { parseWaypointCode } from '@/utils/mtrWaypointCode'
+import { uniqueInOrder } from '@/utils/uniqueInOrder'
 import {
   buildManualSortieFromPtIdents,
   downloadSortieFpl,
@@ -74,6 +75,7 @@ export function SortieFragmentExportCard({
     () => waypoints.map((w) => waypointPtIdent(w.originalName)),
     [waypoints]
   )
+  const pointChoices = useMemo(() => uniqueInOrder(waypointPtIdents), [waypointPtIdents])
 
   const surveyWaypoints = useMemo(
     () =>
@@ -328,8 +330,8 @@ export function SortieFragmentExportCard({
                 className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"
               >
                 <option value="">Select…</option>
-                {waypointPtIdents.map((pt, i) => (
-                  <option key={`from-${i}-${pt}`} value={pt}>
+                {pointChoices.map((pt) => (
+                  <option key={`from-${pt}`} value={pt}>
                     {pt}
                   </option>
                 ))}
@@ -343,8 +345,8 @@ export function SortieFragmentExportCard({
                 className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"
               >
                 <option value="">Select…</option>
-                {waypointPtIdents.map((pt, i) => (
-                  <option key={`to-${i}-${pt}`} value={pt}>
+                {pointChoices.map((pt) => (
+                  <option key={`to-${pt}`} value={pt}>
                     {pt}
                   </option>
                 ))}
@@ -359,8 +361,8 @@ export function SortieFragmentExportCard({
               className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"
             >
               <option value="">Select…</option>
-              {sortieEndpointOptions.map((pt, i) => (
-                <option key={`start-${i}-${pt}`} value={pt}>
+              {uniqueInOrder(sortieEndpointOptions).map((pt) => (
+                <option key={`start-${pt}`} value={pt}>
                   {pt}
                 </option>
               ))}

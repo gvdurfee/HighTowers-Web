@@ -218,7 +218,7 @@ export function TeamDispatchWizard({
           })
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8">
+    <div className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/40 p-4 pt-16 sm:p-8 sm:pt-16">
       <div
         role="dialog"
         aria-modal="true"

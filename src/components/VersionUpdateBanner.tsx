@@ -33,7 +33,7 @@ export function VersionUpdateBanner() {
 
   if (!bannerRecommended(BUNDLED_ID, publishedId) || dismissedId === publishedId) return null
   return (
-    <div className="pointer-events-none fixed top-4 left-1/2 z-[70] w-[min(100%-2rem,40rem)] -translate-x-1/2">
+    <div className="pointer-events-none fixed bottom-4 left-1/2 z-[70] w-[min(100%-2rem,40rem)] -translate-x-1/2">
       <div
         className="pointer-events-auto px-4 py-3 text-sm text-gray-900 bg-cap-yellow rounded-lg shadow-xl flex flex-wrap items-center gap-3"
         role="status"

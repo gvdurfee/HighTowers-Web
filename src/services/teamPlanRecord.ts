@@ -139,6 +139,8 @@ export type SortieLaneSummary = {
   returnHomeOnly?: boolean
   /** Home field named on this crew's last sortie. */
   ferryHome?: string | null
+  /** Largest turn on this sortie's file path. The pilot brief uses the same figure. */
+  turnDeg?: number | null
 }
 
 function lanePhrase(offsets: number[]): string {
@@ -414,19 +416,14 @@ export function buildTeamSortieFile(opts: {
       filename,
       routeName,
       userNames: route.waypoints.map((point) => point.g1000Name),
-      maxTurnDeg: maxCourseChangeDeg(
-        [route.departure, ...route.waypoints, route.landing].map((point) => ({
-          lat: 'lat' in point ? point.lat : point.latitude,
-          lon: 'lon' in point ? point.lon : point.longitude,
-        }))
-      ),
+      maxTurnDeg: offsetRouteTurnDeg(route),
     }
   }
   const side = sortie1Side(opts.team)
   if (!side) return { error: NO_SORTIE_SIDE_NOTE }
   const slice = sliceTeamSegment(opts.points, opts.legWidths, opts.team)
   if ('error' in slice) return slice
-  return buildCoordinatorCrewOffsetFile({
+  const built = buildCoordinatorCrewOffsetFile({
     routeLabel: opts.routeLabel,
     points: slice.points,
     legWidths: slice.widths,
@@ -436,6 +433,19 @@ export function buildTeamSortieFile(opts: {
     departure: opts.team.departure,
     destination: opts.team.landing,
   })
+  if ('error' in built) return built
+  const route = teamSortieOffsetRoute({
+    team: opts.team,
+    points: opts.points,
+    legWidths: opts.legWidths,
+    sortieNumber: opts.sortieNumber,
+    firstOffsetNm: opts.firstOffsetNm,
+    stepNm: opts.stepNm,
+  })
+  return {
+    ...built,
+    maxTurnDeg: 'waypoints' in route && route.waypoints.length >= 2 ? offsetRouteTurnDeg(route) : undefined,
+  }
 }
 
 function geographicSide(
@@ -504,6 +514,19 @@ export function maxCourseChangeDeg(points: Array<{ lat: number; lon: number }>):
     max = Math.max(max, Math.abs(turn))
   }
   return Math.round(max)
+}
+
+/** Largest turn on the same path the sortie file and the pilot brief use. */
+export function offsetRouteTurnDeg(route: {
+  departure: { latitude: number; longitude: number }
+  landing: { latitude: number; longitude: number }
+  waypoints: Array<{ lat: number; lon: number }>
+}): number {
+  return maxCourseChangeDeg([
+    { lat: route.departure.latitude, lon: route.departure.longitude },
+    ...route.waypoints.map((point) => ({ lat: point.lat, lon: point.lon })),
+    { lat: route.landing.latitude, lon: route.landing.longitude },
+  ])
 }
 
 /** Map View and the pilot brief. A missing turn is left out; 155 is not a stand-in. */
@@ -1012,6 +1035,7 @@ function drawPackedTeam(opts: {
     }
     summary.waypoints = named.waypoints.length
     summary.routeSequence = named.waypoints.map((point) => point.g1000Name)
+    summary.turnDeg = named.waypoints.length >= 2 ? offsetRouteTurnDeg(named) : null
     sorties.push(summary)
   }
   const overlay = emptyCrewOverlay(opts.team.id, opts.team.label)
@@ -1101,6 +1125,14 @@ export function drawSavedTeam(opts: {
         })
       }
     }
+    const flown = teamSortieOffsetRoute({
+      team: opts.team,
+      points: opts.points,
+      legWidths: opts.legWidths,
+      sortieNumber: sortie.number,
+      firstOffsetNm: opts.firstOffsetNm,
+      stepNm: opts.stepNm,
+    })
     sorties.push({
       number: sortie.number,
       side: sortie.side,
@@ -1111,6 +1143,7 @@ export function drawSavedTeam(opts: {
       offsetsNm: planned.offsetsNm,
       routeSequence: planned.routeSequence,
       startAt: planned.startAt,
+      turnDeg: 'waypoints' in flown && flown.waypoints.length >= 2 ? offsetRouteTurnDeg(flown) : null,
     })
   }
 
