@@ -83,8 +83,8 @@ import { spanWidthsFromRows, teamPlanSpanWidths } from '@/services/teamPlanCorri
 import { CoordinatorOffsetPlans } from '@/components/CoordinatorOffsetPlans'
 import { crewOffsetAirports } from '@/services/coordinatorOffsetExport'
 import { type SortieSide } from '@/services/offsetRouteFpl'
-import { plannerRouteName } from '@survey-planning/g1000Names.js'
-import { addedAircraftLabel, buildReliefReturnFile, buildTeamSortieFile, draftTeamPlan, ferryCrossingNote, legacySortieNote, packedDownloadLabel, packedSortieFilename, progressSummaryLines, reliefReturnPilotBrief, teamProgressCatalog, teamSortieOffsetRoute, type PackedTeamSortie, type TeamPlanAirport, type TeamRoutePoint } from '@/services/teamPlanRecord'
+import { g1000PlanNameLine, plannerRouteName } from '@survey-planning/g1000Names.js'
+import { addedAircraftLabel, buildReliefReturnFile, buildTeamSortieFile, draftTeamPlan, ferryCrossingNote, legacySortieNote, packedDownloadLabel, packedSortieFilename, teamDispatchRouteName, progressSummaryLines, reliefReturnPilotBrief, teamProgressCatalog, teamSortieOffsetRoute, type PackedTeamSortie, type TeamPlanAirport, type TeamRoutePoint } from '@/services/teamPlanRecord'
 import { progressClearNotice, reconcileSortieProgress, sortieProgressId } from '@/services/teamPlanProgress'
 import { resolvePublishedLegWidths, routeCurveSide, segmentCurveSide } from '@survey-planning/offsetRoutePlan.js'
 import { useHintsSeen } from '@/hooks/useHintsSeen'
@@ -488,6 +488,37 @@ function CoordinatorConsoleGuide() {
   )
 }
 
+function PlannerPlanName({
+  exportCtx,
+  team,
+  sortie,
+}: {
+  exportCtx: SortieExportContext
+  team: PlannerResult['teams'][0]
+  sortie: PlannerSortie
+}) {
+  const depIdent = sortie.ferryInLabel ?? team.label.replace(/ \((left|right)\)$/i, '').trim()
+  const dep = exportCtx.resolveAirportByIdent(depIdent) ?? exportCtx.resolveTeamAirport(team.label)
+  if (!dep || !sortie.waypointFrom || !sortie.waypointTo) return null
+  const curve = segmentCurveSide(exportCtx.points, sortie.waypointFrom, sortie.waypointTo)
+  const surveySide = sortie.side === 'left' || sortie.side === 'right' ? sortie.side : null
+  const side = surveySide == null ? 'inner' : surveySide === curve.innerSide ? 'inner' : 'outer'
+  return (
+    <p className="mt-1 max-w-xs text-xs text-gray-600 whitespace-normal">
+      {g1000PlanNameLine(
+        teamDispatchRouteName({
+          routeLabel: exportCtx.routeLabel,
+          homeIdent: dep.identifier,
+          fromPt: sortie.waypointFrom,
+          toPt: sortie.waypointTo,
+          sortieNumber: sortie.sortieNumber,
+          side,
+        })
+      )}
+    </p>
+  )
+}
+
 function SurveyPlannerResults({
   title,
   result,
@@ -725,13 +756,16 @@ function SurveyPlannerResults({
                         {sortie.returnHomeOnly ? (
                           <span className="text-xs text-gray-500">Ferry only, no survey file</span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleExportSortie(t, sortie)}
-                            className="text-xs font-medium text-cap-ultramarine hover:underline whitespace-nowrap"
-                          >
-                            Export one sortie (.fpl): that sortie&apos;s lanes, from departure to landing.
-                          </button>
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => handleExportSortie(t, sortie)}
+                              className="text-xs font-medium text-cap-ultramarine hover:underline whitespace-nowrap"
+                            >
+                              Export one sortie (.fpl): that sortie&apos;s lanes, from departure to landing.
+                            </button>
+                            <PlannerPlanName exportCtx={exportCtx} team={t} sortie={sortie} />
+                          </div>
                         )}
                       </td>
                     )}
@@ -3602,14 +3636,29 @@ export function CoordinatorSurveyConsolePage() {
                           </span>
                           )
                         ) : (
-                          <button
-                            key={`${team.ident}-${sortie.number}`}
-                            type="button"
-                            onClick={() => exportDispatchSortie(team.ident, sortie)}
-                            className="text-xs font-medium text-cap-ultramarine hover:underline text-left"
-                          >
-                            {packedDownloadLabel(team.ident, sortie, sortieExportCtx?.points ?? [])}
-                          </button>
+                          <div key={`${team.ident}-${sortie.number}`}>
+                            <button
+                              type="button"
+                              onClick={() => exportDispatchSortie(team.ident, sortie)}
+                              className="text-xs font-medium text-cap-ultramarine hover:underline text-left"
+                            >
+                              {packedDownloadLabel(team.ident, sortie, sortieExportCtx?.points ?? [])}
+                            </button>
+                            {sortieExportCtx && (sortie.side === 'inner' || sortie.side === 'outer') ? (
+                              <p className="text-xs text-gray-600">
+                                {g1000PlanNameLine(
+                                  teamDispatchRouteName({
+                                    routeLabel: sortieExportCtx.routeLabel,
+                                    homeIdent: team.ident,
+                                    fromPt: sortie.fromPt,
+                                    toPt: sortie.toPt,
+                                    sortieNumber: sortie.number,
+                                    side: sortie.side,
+                                  })
+                                )}
+                              </p>
+                            ) : null}
+                          </div>
                         )
                       )
                     )}

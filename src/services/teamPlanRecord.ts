@@ -675,6 +675,21 @@ export function packedSortieFilename(
   return `${safe(routeLabel)}_${safe(departureIdent)}_${safe(fromPt)}${safe(toPt)}_S${sortieNumber}.fpl`
 }
 
+/** The route name buildTeamSortieFile writes for this sortie. Display only. */
+export function teamDispatchRouteName(opts: {
+  routeLabel: string
+  homeIdent: string
+  fromPt: string
+  toPt: string
+  sortieNumber: number
+  side?: 'inner' | 'outer' | null
+}): string {
+  return plannerRouteName(
+    packedSortieFilename(opts.routeLabel, opts.homeIdent, opts.fromPt, opts.toPt, opts.sortieNumber),
+    opts.side ?? null
+  )
+}
+
 /** The first export keeps the name. The next export of that same name adds _2, then _3. */
 export function uniqueSortieFilename(filename: string, used: Map<string, number>): string {
   const base = filename.replace(/\.fpl$/i, '')

@@ -329,6 +329,7 @@ declare module '@survey-planning/g1000Names.js' {
   export const G1000_FPL_FILENAME_MAX_LEN: number
   export function g1000RouteNameFromFilename(filename: string): string
   export function plannerRouteName(filename: string, side?: 'inner' | 'outer' | null): string
+  export function g1000PlanNameLine(routeName: string, explain?: boolean): string
   export function manualRouteName(filename: string, side: 'inner' | 'outer', reserved?: string[]): string
   export function singleAircrewFullRouteFilename(departure: string, planName: string, destination: string): string
   export function assignOffsetWaypointNames(

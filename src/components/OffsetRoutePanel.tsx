@@ -9,7 +9,8 @@ import {
   publishedSortieWidthReady,
   teamSortieDownloadOffer,
 } from '@/services/teamPlanSortieDownload'
-import { packedDownloadLabel, type TeamPlanTeam, type TeamRoutePoint } from '@/services/teamPlanRecord'
+import { packedDownloadLabel, teamDispatchRouteName, type TeamPlanTeam, type TeamRoutePoint } from '@/services/teamPlanRecord'
+import { g1000PlanNameLine, sortieRouteName } from '@survey-planning/g1000Names.js'
 import {
   buildSortieOffsetFpl,
   missingSortieChoiceNotice,
@@ -1189,34 +1190,52 @@ export function OffsetRoutePanel(props: {
                   number
                 )
               )
+              const planName =
+                packed &&
+                (packed.side === 'inner' || packed.side === 'outer') &&
+                packed.fromPt &&
+                packed.toPt
+                  ? g1000PlanNameLine(
+                      teamDispatchRouteName({
+                        routeLabel: teamPlanDownload.routeLabel,
+                        homeIdent: teamPlanDownload.team.departure?.identifier ?? '',
+                        fromPt: packed.fromPt,
+                        toPt: packed.toPt,
+                        sortieNumber: number,
+                        side: packed.side,
+                      })
+                    )
+                  : null
               return (
-                <SortieFileButton
-                  key={number}
-                  label={
-                    packed
-                      ? packedDownloadLabel(
-                          teamPlanDownload.team.departure?.identifier ?? 'crew',
-                          packed,
-                          teamPlanDownload.points
-                        )
-                      : `Download sortie ${number} .fpl`
-                  }
-                  enabled={offer.enabled}
-                  title={offer.title}
-                  onClick={() => {
-                    if (!offer.enabled || !teamPlanDownload.legWidths) return
-                    const file = buildTeamPlanSortieFile({
-                      team: teamPlanDownload.team,
-                      points: teamPlanDownload.points,
-                      legWidths: teamPlanDownload.legWidths,
-                      waypoints: teamPlanDownload.waypoints,
-                      routeLabel: teamPlanDownload.routeLabel,
-                      policy: teamPlanDownload.policy,
-                      sortieNumber: number,
-                    })
-                    downloadSortieFpl(file.xml, file.filename)
-                  }}
-                />
+                <div key={number} className="contents">
+                  <SortieFileButton
+                    label={
+                      packed
+                        ? packedDownloadLabel(
+                            teamPlanDownload.team.departure?.identifier ?? 'crew',
+                            packed,
+                            teamPlanDownload.points
+                          )
+                        : `Download sortie ${number} .fpl`
+                    }
+                    enabled={offer.enabled}
+                    title={offer.title}
+                    onClick={() => {
+                      if (!offer.enabled || !teamPlanDownload.legWidths) return
+                      const file = buildTeamPlanSortieFile({
+                        team: teamPlanDownload.team,
+                        points: teamPlanDownload.points,
+                        legWidths: teamPlanDownload.legWidths,
+                        waypoints: teamPlanDownload.waypoints,
+                        routeLabel: teamPlanDownload.routeLabel,
+                        policy: teamPlanDownload.policy,
+                        sortieNumber: number,
+                      })
+                      downloadSortieFpl(file.xml, file.filename)
+                    }}
+                  />
+                  {planName ? <p className="w-full text-xs text-white/80">{planName}</p> : null}
+                </div>
               )
             })
           : ([1, 2] as const).map((number) => {
@@ -1230,9 +1249,17 @@ export function OffsetRoutePanel(props: {
                     : quietSavePrompt
                       ? trackError ?? undefined
                       : offsetExportHold ?? undefined
+              const aircrewName =
+                singleAircrew && (sortie1Side === 'inner' || sortie1Side === 'outer')
+                  ? sortieRouteName(
+                      routeLabel,
+                      number,
+                      number === 1 ? sortie1Side : sortie1Side === 'inner' ? 'outer' : 'inner'
+                    )
+                  : null
               return (
+                <div key={number} className="contents">
                 <SortieFileButton
-                  key={number}
                   label={
                     sameDay
                       ? `${singleAircrewSortieButtonLabel({
@@ -1248,6 +1275,10 @@ export function OffsetRoutePanel(props: {
                   title={title}
                   onClick={() => downloadSortie(number)}
                 />
+                {aircrewName ? (
+                  <p className="w-full text-xs text-white/80">{g1000PlanNameLine(aircrewName, false)}</p>
+                ) : null}
+                </div>
               )
             })}
         {!singleAircrew && !built && rows.length > 0 && (

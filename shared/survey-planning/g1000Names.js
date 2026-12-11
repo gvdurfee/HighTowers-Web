@@ -46,6 +46,15 @@ export function plannerRouteName(filename, side) {
   return fitRouteName(routeStem(filename), tail)
 }
 
+const PLAN_NAME_KEY =
+  'Route · Aircraft base · Waypoint series · Sortie number · Side (I = Inner, O = Outer).'
+
+/** The line shown next to a sortie download. It does not change the file. */
+export function g1000PlanNameLine(routeName, explain = true) {
+  const lead = `Plan name on the G1000: ${routeName}`
+  return explain ? `${lead} = ${PLAN_NAME_KEY}` : lead
+}
+
 /**
  * Manual export route name. The first file ends in " I" or " O".
  * A repeat keeps the side and adds the count with no extra space: " O2", " I3".

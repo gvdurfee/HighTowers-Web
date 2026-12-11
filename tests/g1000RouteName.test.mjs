@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  g1000PlanNameLine,
   g1000RouteNameFromFilename,
   manualRouteName,
   plannerRouteName,
   singleAircrewFullRouteFilename,
 } from '../shared/survey-planning/g1000Names.js'
-import { uniqueSortieFilename } from '../src/services/teamPlanRecord.ts'
+import { teamDispatchRouteName, uniqueSortieFilename } from '../src/services/teamPlanRecord.ts'
 import { G1000Service } from '../src/services/g1000.ts'
 import { planDispatchSorties, attachPackedSorties } from '../src/services/teamDispatchSorties.ts'
 import { buildTeamSortieFile, draftTeamPlan } from '../src/services/teamPlanRecord.ts'
@@ -175,6 +176,24 @@ describe('G1000 route names', () => {
     })
     expect(new Set(names).size).toBe(names.length)
     expect(files.find((file) => file.filename === 'VR114_KSKX_AB_S1.fpl')?.routeName).toBe('VR114 KSKX AB S1 I')
+  })
+
+  it('shows the same plan name the Team Dispatch file writes', () => {
+    const { files } = vrFiles()
+    const file = files.find((item) => item.filename === 'VR114_KSKX_AB_S1.fpl')
+    const shown = teamDispatchRouteName({
+      routeLabel: 'VR114',
+      homeIdent: 'KSKX',
+      fromPt: 'A',
+      toPt: 'B',
+      sortieNumber: 1,
+      side: 'inner',
+    })
+    expect(shown).toBe(file.routeName)
+    expect(file.xml).toContain(`<route-name>${shown}</route-name>`)
+    expect(g1000PlanNameLine(shown)).toBe(
+      'Plan name on the G1000: VR114 KSKX AB S1 I = Route · Aircraft base · Waypoint series · Sortie number · Side (I = Inner, O = Outer).'
+    )
   })
 
   it('gives a manual export the same crew route name as its file', () => {

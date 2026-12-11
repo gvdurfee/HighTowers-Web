@@ -1,0 +1,17 @@
+---
+description: Garmin G1000 .fpl route-name rules
+globs: src/services/g1000.ts,src/services/offsetRouteFpl.ts,src/services/teamPlanRecord.ts,src/services/teamPlanSortieDownload.ts,src/services/coordinatorOffsetExport.ts,src/services/soloSortieExport.ts,shared/survey-planning/g1000Names.js
+alwaysApply: false
+---
+
+# G1000 .fpl names
+
+Route name (`<route-name>`): A–Z, 0–9, space, and slash only, at most 22 characters. User waypoint ids: A–Z and 0–9, at most 6. Waypoint comments stay empty.
+
+Team Dispatch plan name: Route, aircraft base, waypoint series, sortie number, side. Example: `VR114 KSKX AB S1 I`. I is Inner. O is Outer.
+
+Downloaded file names keep underscores on purpose (`VR114_KSKX_AB_S1.fpl`). That file name is not the route name.
+
+Reuse `plannerRouteName` in `shared/survey-planning/g1000Names.js`. Do not write a second name builder.
+
+Any change to .fpl bytes moves the pinned hashes and needs Greg's approval. Do not edit `VR114_FILE_HASHES` or the SR213 pins without that approval.
